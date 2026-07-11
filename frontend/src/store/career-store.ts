@@ -1,90 +1,293 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
-import { CareerEvent, Objective, MarketInsight, OBJECTIVE_COLORS } from '@/types/career';
+import { CareerEvent, MarketInsight, Objective, OBJECTIVE_COLORS, Skill } from '@/types/career';
+import { SavedResource } from '@/types/resources';
+import { ComparisonResult, Scenario, ScenarioCreate } from '@/types/simulation';
+import { eventsApi, objectivesApi, resourcesApi, simulationsApi, skillsApi } from '@/lib/api';
+import { ResourceItem } from '@/types/resources';
+
+const MIGRATED_FLAG = 'career-path-migrated';
+const LEGACY_STORE_KEY = 'career-path-store';
+
+interface LegacyState {
+  events?: CareerEvent[];
+  objectives?: Objective[];
+}
 
 interface CareerStore {
+  isHydrated: boolean;
   events: CareerEvent[];
   objectives: Objective[];
   marketInsight: MarketInsight | null;
   isMarketLoading: boolean;
-  activePanel: 'events' | 'objectives' | 'market';
+  savedResources: SavedResource[];
+  scenarios: Scenario[];
+  generatingScenarioIds: string[];
+  comparison: ComparisonResult | null;
+  isComparisonLoading: boolean;
+  skills: Skill[];
 
-  addEvent: (event: Omit<CareerEvent, 'id'>) => void;
-  removeEvent: (id: string) => void;
-  updateEvent: (id: string, event: Partial<CareerEvent>) => void;
+  hydrate: () => Promise<void>;
 
-  addObjective: (objective: Omit<Objective, 'id' | 'color' | 'isVisible'>) => void;
-  removeObjective: (id: string) => void;
-  setObjectivePath: (id: string, path: Objective['path']) => void;
+  addEvent: (event: Omit<CareerEvent, 'id'>) => Promise<void>;
+  removeEvent: (id: string) => Promise<void>;
+  updateEvent: (id: string, event: Partial<Omit<CareerEvent, 'id'>>) => Promise<void>;
+
+  addObjective: (objective: { title: string; location: string }) => Promise<Objective | null>;
+  removeObjective: (id: string) => Promise<void>;
+  setObjectivePath: (id: string, path: Objective['path']) => Promise<void>;
   setObjectiveLoading: (id: string, loading: boolean) => void;
-  toggleObjectiveVisibility: (id: string) => void;
+  toggleObjectiveVisibility: (id: string) => Promise<void>;
 
   setMarketInsight: (insight: MarketInsight | null) => void;
   setMarketLoading: (loading: boolean) => void;
-  setActivePanel: (panel: CareerStore['activePanel']) => void;
+
+  saveResource: (item: ResourceItem, objectiveId?: string) => Promise<void>;
+  unsaveResource: (id: string) => Promise<void>;
+
+  addScenario: (scenario: ScenarioCreate) => Promise<Scenario | null>;
+  removeScenario: (id: string) => Promise<void>;
+  generateScenario: (id: string) => Promise<Scenario | null>;
+  runComparison: (ids: string[]) => Promise<void>;
+  clearComparison: () => void;
+
+  addSkill: (skill: Omit<Skill, 'id'>) => Promise<void>;
+  updateSkill: (id: string, patch: Partial<Omit<Skill, 'id'>>) => Promise<void>;
+  removeSkill: (id: string) => Promise<void>;
 }
 
-export const useCareerStore = create<CareerStore>()(
-  persist(
-    (set, get) => ({
-      events: [],
-      objectives: [],
-      marketInsight: null,
-      isMarketLoading: false,
-      activePanel: 'events',
+/**
+ * Migration unique : les anciennes versions stockaient tout dans localStorage
+ * (zustand persist). Si le serveur est vide et qu'un ancien état existe, on le
+ * pousse vers l'API. localStorage n'est jamais effacé (sécurité anti-perte) —
+ * seul un drapeau marque la migration comme faite.
+ */
+async function migrateLegacyLocalStorage(): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  if (localStorage.getItem(MIGRATED_FLAG)) return false;
 
-      addEvent: (event) =>
-        set((state) => ({
-          events: [...state.events, { ...event, id: crypto.randomUUID() }].sort(
-            (a, b) => a.startYear - b.startYear
-          ),
-        })),
+  const raw = localStorage.getItem(LEGACY_STORE_KEY);
+  if (!raw) {
+    localStorage.setItem(MIGRATED_FLAG, '1');
+    return false;
+  }
 
-      removeEvent: (id) =>
-        set((state) => ({ events: state.events.filter((e) => e.id !== id) })),
+  let legacy: LegacyState;
+  try {
+    legacy = JSON.parse(raw)?.state ?? {};
+  } catch {
+    localStorage.setItem(MIGRATED_FLAG, '1');
+    return false;
+  }
 
-      updateEvent: (id, updated) =>
-        set((state) => ({
-          events: state.events.map((e) => (e.id === id ? { ...e, ...updated } : e)),
-        })),
+  const events = legacy.events ?? [];
+  const objectives = legacy.objectives ?? [];
+  if (events.length === 0 && objectives.length === 0) {
+    localStorage.setItem(MIGRATED_FLAG, '1');
+    return false;
+  }
 
-      addObjective: (objective) => {
-        const { objectives } = get();
-        const color = OBJECTIVE_COLORS[objectives.length % OBJECTIVE_COLORS.length];
-        set((state) => ({
-          objectives: [
-            ...state.objectives,
-            { ...objective, id: crypto.randomUUID(), color, isVisible: true },
-          ],
-        }));
-      },
+  for (const event of events) {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { id, ...payload } = event;
+    await eventsApi.create(payload);
+  }
+  for (const objective of objectives) {
+    const created = await objectivesApi.create({
+      title: objective.title,
+      location: objective.location,
+      color: objective.color,
+    });
+    if (objective.path) {
+      await objectivesApi.update(created.id, { pathData: objective.path });
+    }
+    if (objective.isVisible === false) {
+      await objectivesApi.update(created.id, { isVisible: false });
+    }
+  }
 
-      removeObjective: (id) =>
-        set((state) => ({ objectives: state.objectives.filter((o) => o.id !== id) })),
+  localStorage.setItem(MIGRATED_FLAG, '1');
+  console.info(`Migration localStorage → serveur : ${events.length} événements, ${objectives.length} objectifs`);
+  return true;
+}
 
-      setObjectivePath: (id, path) =>
-        set((state) => ({
-          objectives: state.objectives.map((o) => (o.id === id ? { ...o, path } : o)),
-        })),
+export const useCareerStore = create<CareerStore>()((set, get) => ({
+  isHydrated: false,
+  events: [],
+  objectives: [],
+  marketInsight: null,
+  isMarketLoading: false,
+  savedResources: [],
+  scenarios: [],
+  generatingScenarioIds: [],
+  comparison: null,
+  isComparisonLoading: false,
+  skills: [],
 
-      setObjectiveLoading: (id, isLoading) =>
-        set((state) => ({
-          objectives: state.objectives.map((o) =>
-            o.id === id ? { ...o, isLoading } : o
-          ),
-        })),
+  hydrate: async () => {
+    try {
+      let [events, objectives] = await Promise.all([eventsApi.list(), objectivesApi.list()]);
 
-      toggleObjectiveVisibility: (id) =>
-        set((state) => ({
-          objectives: state.objectives.map((o) =>
-            o.id === id ? { ...o, isVisible: !o.isVisible } : o
-          ),
-        })),
+      if (events.length === 0 && objectives.length === 0) {
+        try {
+          const migrated = await migrateLegacyLocalStorage();
+          if (migrated) {
+            [events, objectives] = await Promise.all([eventsApi.list(), objectivesApi.list()]);
+          }
+        } catch (err) {
+          console.error('Migration localStorage → serveur échouée (les données locales sont conservées) :', err);
+        }
+      }
 
-      setMarketInsight: (marketInsight) => set({ marketInsight }),
-      setMarketLoading: (isMarketLoading) => set({ isMarketLoading }),
-      setActivePanel: (activePanel) => set({ activePanel }),
-    }),
-    { name: 'career-path-store' }
-  )
-);
+      const [savedResources, scenarios, skills] = await Promise.all([
+        resourcesApi.listSaved().catch(() => []),
+        simulationsApi.list().catch(() => []),
+        skillsApi.list().catch(() => []),
+      ]);
+
+      set({ events, objectives, savedResources, scenarios, skills, isHydrated: true });
+    } catch (err) {
+      console.error('Hydratation depuis le serveur échouée (backend hors ligne ?) :', err);
+      set({ isHydrated: true });
+    }
+  },
+
+  addEvent: async (event) => {
+    const created = await eventsApi.create(event);
+    set((state) => ({
+      events: [...state.events, created].sort((a, b) => a.startYear - b.startYear),
+    }));
+  },
+
+  removeEvent: async (id) => {
+    await eventsApi.delete(id);
+    set((state) => ({ events: state.events.filter((e) => e.id !== id) }));
+  },
+
+  updateEvent: async (id, patch) => {
+    const updated = await eventsApi.update(id, patch);
+    set((state) => ({
+      events: state.events
+        .map((e) => (e.id === id ? updated : e))
+        .sort((a, b) => a.startYear - b.startYear),
+    }));
+  },
+
+  addObjective: async (objective) => {
+    const { objectives } = get();
+    const color = OBJECTIVE_COLORS[objectives.length % OBJECTIVE_COLORS.length];
+    const created = await objectivesApi.create({ ...objective, color });
+    set((state) => ({ objectives: [...state.objectives, created] }));
+    return created;
+  },
+
+  removeObjective: async (id) => {
+    await objectivesApi.delete(id);
+    set((state) => ({ objectives: state.objectives.filter((o) => o.id !== id) }));
+  },
+
+  setObjectivePath: async (id, path) => {
+    // Mise à jour optimiste : le chemin vient d'être généré, on l'affiche tout de suite
+    set((state) => ({
+      objectives: state.objectives.map((o) => (o.id === id ? { ...o, path } : o)),
+    }));
+    try {
+      await objectivesApi.update(id, { pathData: path ?? null });
+    } catch (err) {
+      console.error('Sauvegarde du chemin échouée :', err);
+    }
+  },
+
+  setObjectiveLoading: (id, isLoading) =>
+    set((state) => ({
+      objectives: state.objectives.map((o) => (o.id === id ? { ...o, isLoading } : o)),
+    })),
+
+  toggleObjectiveVisibility: async (id) => {
+    const objective = get().objectives.find((o) => o.id === id);
+    if (!objective) return;
+    const isVisible = !objective.isVisible;
+    set((state) => ({
+      objectives: state.objectives.map((o) => (o.id === id ? { ...o, isVisible } : o)),
+    }));
+    try {
+      await objectivesApi.update(id, { isVisible });
+    } catch (err) {
+      console.error('Sauvegarde de la visibilité échouée :', err);
+    }
+  },
+
+  setMarketInsight: (marketInsight) => set({ marketInsight }),
+  setMarketLoading: (isMarketLoading) => set({ isMarketLoading }),
+
+  saveResource: async (item, objectiveId) => {
+    const saved = await resourcesApi.save(item, objectiveId);
+    set((state) => ({ savedResources: [saved, ...state.savedResources] }));
+  },
+
+  unsaveResource: async (id) => {
+    await resourcesApi.unsave(id);
+    set((state) => ({ savedResources: state.savedResources.filter((r) => r.id !== id) }));
+  },
+
+  addScenario: async (scenario) => {
+    const created = await simulationsApi.create(scenario);
+    set((state) => ({ scenarios: [...state.scenarios, created] }));
+    return created;
+  },
+
+  removeScenario: async (id) => {
+    await simulationsApi.delete(id);
+    set((state) => ({ scenarios: state.scenarios.filter((s) => s.id !== id) }));
+  },
+
+  generateScenario: async (id) => {
+    set((state) => ({ generatingScenarioIds: [...state.generatingScenarioIds, id] }));
+    try {
+      const updated = await simulationsApi.generate(id);
+      set((state) => ({
+        scenarios: state.scenarios.map((s) => (s.id === id ? updated : s)),
+      }));
+      return updated;
+    } catch (err) {
+      // Le backend a persisté status="error" — on recharge pour l'afficher
+      try {
+        const scenarios = await simulationsApi.list();
+        set({ scenarios });
+      } catch {
+        /* backend injoignable */
+      }
+      throw err;
+    } finally {
+      set((state) => ({
+        generatingScenarioIds: state.generatingScenarioIds.filter((x) => x !== id),
+      }));
+    }
+  },
+
+  runComparison: async (ids) => {
+    set({ isComparisonLoading: true });
+    try {
+      const comparison = await simulationsApi.compare(ids);
+      set({ comparison });
+    } finally {
+      set({ isComparisonLoading: false });
+    }
+  },
+
+  clearComparison: () => set({ comparison: null }),
+
+  addSkill: async (skill) => {
+    const created = await skillsApi.create(skill);
+    set((state) => ({ skills: [...state.skills, created] }));
+  },
+
+  updateSkill: async (id, patch) => {
+    const updated = await skillsApi.update(id, patch);
+    set((state) => ({ skills: state.skills.map((s) => (s.id === id ? updated : s)) }));
+  },
+
+  removeSkill: async (id) => {
+    await skillsApi.delete(id);
+    set((state) => ({ skills: state.skills.filter((s) => s.id !== id) }));
+  },
+}));

@@ -24,23 +24,26 @@ export default function EventForm() {
   const [isCurrent, setIsCurrent] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) { setError('Le titre est requis'); return; }
     if (startYear > currentYear) { setError('L\'année de début invalide'); return; }
 
-    addEvent({
-      type,
-      title: title.trim(),
-      institution: institution.trim() || undefined,
-      startYear,
-      endYear: isCurrent ? undefined : endYear,
-      isCurrent,
-    });
-
-    setTitle('');
-    setInstitution('');
-    setError('');
+    try {
+      await addEvent({
+        type,
+        title: title.trim(),
+        institution: institution.trim() || undefined,
+        startYear,
+        endYear: isCurrent ? undefined : endYear,
+        isCurrent,
+      });
+      setTitle('');
+      setInstitution('');
+      setError('');
+    } catch {
+      setError('Sauvegarde impossible — le serveur est-il démarré ?');
+    }
   };
 
   return (

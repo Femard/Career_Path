@@ -27,6 +27,7 @@ export interface CareerPath {
   steps: PathStep[];
   market_insights: string;
   confidence_score: number;
+  currency?: string;
 }
 
 export interface Objective {
@@ -44,7 +45,26 @@ export interface MarketInsight {
   salaryByCity: { city: string; min: number; max: number; avg: number }[];
   trendingFormations: { title: string; provider: string; relevance: string }[];
   summary: string;
+  currency?: string;
 }
+
+export type SkillCategory = 'technical' | 'tool' | 'language' | 'soft';
+
+export interface Skill {
+  id: string;
+  name: string;
+  category: SkillCategory;
+  level: number; // 1-5
+  targetLevel?: number | null;
+  notes?: string | null;
+}
+
+export const SKILL_CATEGORY_LABELS: Record<SkillCategory, string> = {
+  technical: 'Technique',
+  tool: 'Outil',
+  language: 'Langue',
+  soft: 'Soft skill',
+};
 
 export const OBJECTIVE_COLORS = [
   '#34d399', // vert neon

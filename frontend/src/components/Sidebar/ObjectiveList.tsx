@@ -29,7 +29,7 @@ export default function ObjectiveList() {
             <div className="flex items-start gap-2">
               {/* Color dot + visibility toggle */}
               <button
-                onClick={() => toggleObjectiveVisibility(obj.id)}
+                onClick={() => toggleObjectiveVisibility(obj.id).catch(console.error)}
                 className="mt-1 flex-shrink-0"
                 title={obj.isVisible ? 'Masquer' : 'Afficher'}
               >
@@ -67,7 +67,7 @@ export default function ObjectiveList() {
               </div>
 
               <button
-                onClick={() => removeObjective(obj.id)}
+                onClick={() => removeObjective(obj.id).catch(console.error)}
                 className="text-slate-700 hover:text-red-400 text-xs opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
                 title="Supprimer"
               >

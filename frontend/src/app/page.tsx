@@ -8,13 +8,29 @@ import ObjectiveForm from '@/components/Forms/ObjectiveForm';
 import EventList from '@/components/Sidebar/EventList';
 import ObjectiveList from '@/components/Sidebar/ObjectiveList';
 import MarketPanel from '@/components/Market/MarketPanel';
+import ResourcesPanel from '@/components/Resources/ResourcesPanel';
+import SimulationsPanel from '@/components/Simulations/SimulationsPanel';
+import ComparisonView from '@/components/Simulations/ComparisonView';
+import SkillsPanel from '@/components/Skills/SkillsPanel';
+import DashboardPanel from '@/components/Dashboard/DashboardPanel';
 import { useCareerStore } from '@/store/career-store';
 
-type Tab = 'events' | 'objectives' | 'market';
+type Tab =
+  | 'dashboard'
+  | 'events'
+  | 'objectives'
+  | 'skills'
+  | 'resources'
+  | 'simulations'
+  | 'market';
 
 const TABS: { id: Tab; label: string; emoji: string }[] = [
+  { id: 'dashboard', label: 'Accueil', emoji: '🏠' },
   { id: 'events', label: 'Parcours', emoji: '📍' },
   { id: 'objectives', label: 'Objectifs', emoji: '🎯' },
+  { id: 'skills', label: 'Compétences', emoji: '🛠️' },
+  { id: 'resources', label: 'Ressources', emoji: '📚' },
+  { id: 'simulations', label: 'Simulations', emoji: '🔀' },
   { id: 'market', label: 'Marché', emoji: '📊' },
 ];
 
@@ -25,16 +41,19 @@ interface AiInfo {
 }
 
 export default function Home() {
-  const [activeTab, setActiveTab] = useState<Tab>('events');
+  const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   const [aiInfo, setAiInfo] = useState<AiInfo | null>(null);
-  const { events, objectives } = useCareerStore();
+  const { events, objectives, isHydrated, hydrate, comparison } = useCareerStore();
 
   useEffect(() => {
+    hydrate();
+
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
     fetch(`${apiUrl}/api/config`)
       .then((r) => r.json())
       .then((data: AiInfo) => setAiInfo(data))
       .catch(() => {}); // backend offline → pas d'indicateur
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
@@ -48,53 +67,32 @@ export default function Home() {
               <span className="text-xs">🗺️</span>
             </div>
             <h1 className="text-sm font-bold text-white tracking-tight">Career Path</h1>
+            {!isHydrated && (
+              <motion.div
+                className="w-3 h-3 border border-slate-600 border-t-blue-400 rounded-full ml-auto"
+                animate={{ rotate: 360 }}
+                transition={{ duration: 0.8, repeat: Infinity, ease: 'linear' }}
+                title="Synchronisation..."
+              />
+            )}
           </div>
-          <p className="text-xs text-slate-500">Visualisez et planifiez votre carrière</p>
+          <p className="text-xs text-slate-500">Votre gestionnaire de carrière personnel</p>
         </div>
 
-        {/* Stats bar */}
-        <div className="px-5 py-3 flex gap-4 border-b border-slate-800/40">
-          <div className="text-center">
-            <p className="text-lg font-bold text-blue-400">{events.length}</p>
-            <p className="text-xs text-slate-600">événements</p>
-          </div>
-          <div className="w-px bg-slate-800" />
-          <div className="text-center">
-            <p className="text-lg font-bold text-emerald-400">{objectives.length}</p>
-            <p className="text-xs text-slate-600">objectifs</p>
-          </div>
-          {objectives.length > 0 && (
-            <>
-              <div className="w-px bg-slate-800" />
-              <div className="text-center">
-                <p className="text-lg font-bold text-violet-400">
-                  {objectives.filter((o) => o.path).length}
-                </p>
-                <p className="text-xs text-slate-600">chemins IA</p>
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* Tabs */}
-        <div className="flex border-b border-slate-800/60">
+        {/* Tabs — grille 2 lignes */}
+        <div className="grid grid-cols-4 gap-0.5 p-1.5 border-b border-slate-800/60">
           {TABS.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex-1 py-2.5 text-xs font-medium transition-colors relative ${
+              className={`py-1.5 px-0.5 text-[10px] font-medium rounded-md transition-colors flex flex-col items-center gap-0.5 ${
                 activeTab === tab.id
-                  ? 'text-white'
-                  : 'text-slate-500 hover:text-slate-300'
+                  ? 'bg-blue-500/15 text-white border border-blue-500/40'
+                  : 'text-slate-500 hover:text-slate-300 border border-transparent'
               }`}
             >
-              <span>{tab.emoji} {tab.label}</span>
-              {activeTab === tab.id && (
-                <motion.div
-                  layoutId="tab-indicator"
-                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500"
-                />
-              )}
+              <span className="text-sm leading-none">{tab.emoji}</span>
+              <span>{tab.label}</span>
             </button>
           ))}
         </div>
@@ -109,6 +107,10 @@ export default function Home() {
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.15 }}
             >
+              {activeTab === 'dashboard' && (
+                <DashboardPanel onNavigate={(tab) => setActiveTab(tab as Tab)} />
+              )}
+
               {activeTab === 'events' && (
                 <div className="space-y-4">
                   <EventForm />
@@ -133,6 +135,9 @@ export default function Home() {
                 </div>
               )}
 
+              {activeTab === 'skills' && <SkillsPanel />}
+              {activeTab === 'resources' && <ResourcesPanel />}
+              {activeTab === 'simulations' && <SimulationsPanel />}
               {activeTab === 'market' && <MarketPanel />}
             </motion.div>
           </AnimatePresence>
@@ -157,13 +162,15 @@ export default function Home() {
         </div>
       </div>
 
-      {/* Main canvas area */}
+      {/* Main area */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top bar */}
         <div className="px-6 py-3 border-b border-slate-800/40 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <h2 className="text-sm font-medium text-slate-300">Frise chronologique</h2>
-            {events.length > 0 && (
+            <h2 className="text-sm font-medium text-slate-300">
+              {comparison ? 'Comparaison de scénarios' : 'Frise chronologique'}
+            </h2>
+            {!comparison && events.length > 0 && (
               <span className="text-xs text-slate-600 font-mono">
                 {events[0]?.startYear} → {events[events.length - 1]?.isCurrent ? 'maintenant' : events[events.length - 1]?.endYear ?? events[events.length - 1]?.startYear}
               </span>
@@ -171,36 +178,42 @@ export default function Home() {
           </div>
 
           {/* Legend */}
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-1.5">
-              <div className="w-8 h-0.5 bg-blue-400 rounded" />
-              <span className="text-xs text-slate-500">Parcours</span>
-            </div>
-            {objectives.slice(0, 3).map((obj) => (
-              <div key={obj.id} className="flex items-center gap-1.5">
-                <div
-                  className="w-8 h-0.5 rounded"
-                  style={{
-                    background: `repeating-linear-gradient(90deg, ${obj.color} 0, ${obj.color} 6px, transparent 6px, transparent 12px)`,
-                  }}
-                />
-                <span className="text-xs text-slate-500 max-w-16 truncate">{obj.title}</span>
+          {!comparison && (
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-1.5">
+                <div className="w-8 h-0.5 bg-blue-400 rounded" />
+                <span className="text-xs text-slate-500">Parcours</span>
               </div>
-            ))}
-          </div>
+              {objectives.slice(0, 3).map((obj) => (
+                <div key={obj.id} className="flex items-center gap-1.5">
+                  <div
+                    className="w-8 h-0.5 rounded"
+                    style={{
+                      background: `repeating-linear-gradient(90deg, ${obj.color} 0, ${obj.color} 6px, transparent 6px, transparent 12px)`,
+                    }}
+                  />
+                  <span className="text-xs text-slate-500 max-w-16 truncate">{obj.title}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* Canvas */}
+        {/* Canvas / Comparison */}
         <div className="flex-1 overflow-auto p-6">
-          <div className="min-h-full flex items-center">
-            <div className="w-full">
-              <PathCanvas />
+          {comparison ? (
+            <ComparisonView />
+          ) : (
+            <div className="min-h-full flex items-center">
+              <div className="w-full">
+                <PathCanvas />
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Bottom info bar */}
-        {events.length === 0 && (
+        {!comparison && events.length === 0 && isHydrated && (
           <div className="px-6 py-4 border-t border-slate-800/40">
             <div className="flex items-center gap-6 justify-center">
               <div className="flex items-center gap-2 text-xs text-slate-600">
@@ -215,7 +228,7 @@ export default function Home() {
               <div className="w-px h-4 bg-slate-800" />
               <div className="flex items-center gap-2 text-xs text-slate-600">
                 <span>3.</span>
-                <span>Explorez le <strong className="text-slate-500">Marché</strong> de l&apos;emploi</span>
+                <span>Simulez et explorez les <strong className="text-slate-500">Ressources</strong></span>
               </div>
             </div>
           </div>

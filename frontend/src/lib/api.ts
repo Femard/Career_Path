@@ -1,5 +1,7 @@
 import axios from 'axios';
-import { CareerEvent, Objective, CareerPath, MarketInsight } from '@/types/career';
+import { CareerEvent, CareerPath, MarketInsight, Objective, Skill } from '@/types/career';
+import { AggregatedResources, ResourceItem, SavedResource, SourceStatus } from '@/types/resources';
+import { ComparisonResult, Scenario, ScenarioCreate } from '@/types/simulation';
 
 // Mettre à true pour tester l'UI sans backend
 const USE_MOCK = false;
@@ -10,6 +12,10 @@ const api = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000',
   timeout: 60000,
 });
+
+// Les appels IA longs (génération de chemin / simulation) — aligné sur le
+// proxy_read_timeout nginx de 180s
+const AI_TIMEOUT = 180000;
 
 // --- Mock data ---
 
@@ -54,6 +60,7 @@ const mockPath = (objective: string, location: string): CareerPath => ({
   ],
   market_insights: `Le marché pour "${objective}" à ${location} est en forte croissance (+12% en 2025). La demande dépasse l'offre, ce qui favorise les candidats avec une expérience mixte terrain + formation.`,
   confidence_score: 0.81,
+  currency: 'EUR',
 });
 
 const mockMarket: MarketInsight = {
@@ -77,24 +84,109 @@ const mockMarket: MarketInsight = {
     { title: 'Executive Coach Professionnel', provider: 'ICF France', relevance: 'Complément leadership' },
   ],
   summary: 'Le marché français de l\'emploi est dynamique en 2025 avec une forte demande dans les métiers tech et hybrides. Les profils avec compétences transversales (tech + gestion) sont particulièrement valorisés, notamment à Paris et Lyon. Les salaires ont augmenté de 6% en moyenne cette année.',
+  currency: 'EUR',
 };
+
+const mockResources = (q: string): AggregatedResources => ({
+  videos: [
+    {
+      source: 'youtube',
+      resourceType: 'video',
+      title: `Tutoriel complet — ${q}`,
+      url: 'https://www.youtube.com',
+      author: 'Chaîne Tech',
+      description: 'Vidéo de démonstration (mode mock)',
+    },
+  ],
+  papers: [
+    {
+      source: 'arxiv',
+      resourceType: 'paper',
+      title: `A Survey of ${q}`,
+      url: 'https://arxiv.org',
+      author: 'J. Doe et al.',
+      description: 'Article de démonstration (mode mock)',
+    },
+  ],
+  courses: [
+    {
+      source: 'llm',
+      resourceType: 'course',
+      title: `Formation ${q}`,
+      url: 'https://www.coursera.org',
+      author: 'Coursera',
+      description: 'Suggestion de démonstration (mode mock)',
+    },
+  ],
+  unavailableSources: [],
+});
+
+// --- Objectives : mapping DTO backend (pathData) ↔ modèle frontend (path) ---
+
+interface ObjectiveDTO {
+  id: string;
+  title: string;
+  location: string;
+  color: string;
+  isVisible: boolean;
+  pathData: CareerPath | null;
+}
+
+const toObjective = (dto: ObjectiveDTO): Objective => ({
+  id: dto.id,
+  title: dto.title,
+  location: dto.location,
+  color: dto.color,
+  isVisible: dto.isVisible,
+  path: dto.pathData ?? undefined,
+});
 
 // --- API functions ---
 
 export const eventsApi = {
   list: async (): Promise<CareerEvent[]> => {
     if (USE_MOCK) return [];
-    const { data } = await api.get('/api/events');
+    const { data } = await api.get('/api/events/');
     return data;
   },
   create: async (event: Omit<CareerEvent, 'id'>): Promise<CareerEvent> => {
     if (USE_MOCK) return { ...event, id: crypto.randomUUID() };
-    const { data } = await api.post('/api/events', event);
+    const { data } = await api.post('/api/events/', event);
+    return data;
+  },
+  update: async (id: string, patch: Partial<Omit<CareerEvent, 'id'>>): Promise<CareerEvent> => {
+    if (USE_MOCK) return { ...(patch as CareerEvent), id };
+    const { data } = await api.put(`/api/events/${id}`, patch);
     return data;
   },
   delete: async (id: string): Promise<void> => {
     if (USE_MOCK) return;
     await api.delete(`/api/events/${id}`);
+  },
+};
+
+export const objectivesApi = {
+  list: async (): Promise<Objective[]> => {
+    if (USE_MOCK) return [];
+    const { data } = await api.get<ObjectiveDTO[]>('/api/objectives/');
+    return data.map(toObjective);
+  },
+  create: async (objective: { title: string; location: string; color: string }): Promise<Objective> => {
+    if (USE_MOCK) return { ...objective, id: crypto.randomUUID(), isVisible: true };
+    const { data } = await api.post<ObjectiveDTO>('/api/objectives/', objective);
+    return toObjective(data);
+  },
+  update: async (
+    id: string,
+    patch: { pathData?: CareerPath | null; isVisible?: boolean; color?: string }
+  ): Promise<Objective> => {
+    if (USE_MOCK) return { id, title: '', location: '', color: '', isVisible: true };
+    const { data } = await api.patch<ObjectiveDTO>(`/api/objectives/${id}`, patch);
+    return toObjective(data);
+  },
+  delete: async (id: string): Promise<void> => {
+    if (USE_MOCK) return;
+    await api.delete(`/api/objectives/${id}`);
   },
 };
 
@@ -108,7 +200,7 @@ export const pathsApi = {
       await new Promise((r) => setTimeout(r, 1500)); // simule le délai IA
       return mockPath(params.objective_title, params.location);
     }
-    const { data } = await api.post('/api/paths/generate', params);
+    const { data } = await api.post('/api/paths/generate', params, { timeout: AI_TIMEOUT });
     return data;
   },
 };
@@ -122,7 +214,104 @@ export const marketApi = {
       await new Promise((r) => setTimeout(r, 2000)); // simule le délai
       return mockMarket;
     }
-    const { data } = await api.post('/api/market/insights', params);
+    const { data } = await api.post('/api/market/insights', params, { timeout: AI_TIMEOUT });
     return data;
+  },
+};
+
+export const resourcesApi = {
+  search: async (
+    q: string,
+    options: { context?: string; categories?: string[] } = {}
+  ): Promise<AggregatedResources> => {
+    if (USE_MOCK) {
+      await new Promise((r) => setTimeout(r, 800));
+      return mockResources(q);
+    }
+    const { data } = await api.get('/api/resources/search', {
+      params: {
+        q,
+        context: options.context,
+        categories: options.categories?.join(','),
+      },
+      timeout: AI_TIMEOUT, // l'expansion de requête + cours IA peuvent être lents
+    });
+    return data;
+  },
+  status: async (): Promise<SourceStatus[]> => {
+    if (USE_MOCK) return [];
+    const { data } = await api.get('/api/resources/status');
+    return data;
+  },
+  listSaved: async (): Promise<SavedResource[]> => {
+    if (USE_MOCK) return [];
+    const { data } = await api.get('/api/resources/saved');
+    return data;
+  },
+  save: async (item: ResourceItem, objectiveId?: string): Promise<SavedResource> => {
+    if (USE_MOCK) return { ...item, id: crypto.randomUUID() };
+    const { data } = await api.post('/api/resources/saved', { ...item, objectiveId });
+    return data;
+  },
+  unsave: async (id: string): Promise<void> => {
+    if (USE_MOCK) return;
+    await api.delete(`/api/resources/saved/${id}`);
+  },
+};
+
+export const simulationsApi = {
+  list: async (): Promise<Scenario[]> => {
+    if (USE_MOCK) return [];
+    const { data } = await api.get('/api/simulations/');
+    return data;
+  },
+  create: async (scenario: ScenarioCreate): Promise<Scenario> => {
+    if (USE_MOCK) {
+      return { ...scenario, params: scenario.params ?? {}, id: crypto.randomUUID(), status: 'draft' };
+    }
+    const { data } = await api.post('/api/simulations/', scenario);
+    return data;
+  },
+  generate: async (id: string): Promise<Scenario> => {
+    const { data } = await api.post(`/api/simulations/${id}/generate`, null, { timeout: AI_TIMEOUT });
+    return data;
+  },
+  compare: async (ids: string[]): Promise<ComparisonResult> => {
+    const { data } = await api.post('/api/simulations/compare', { ids }, { timeout: AI_TIMEOUT });
+    return data;
+  },
+  delete: async (id: string): Promise<void> => {
+    if (USE_MOCK) return;
+    await api.delete(`/api/simulations/${id}`);
+  },
+};
+
+export const skillsApi = {
+  list: async (): Promise<Skill[]> => {
+    if (USE_MOCK) return [];
+    const { data } = await api.get('/api/skills/');
+    return data;
+  },
+  create: async (skill: Omit<Skill, 'id'>): Promise<Skill> => {
+    if (USE_MOCK) return { ...skill, id: crypto.randomUUID() };
+    const { data } = await api.post('/api/skills/', skill);
+    return data;
+  },
+  update: async (id: string, patch: Partial<Omit<Skill, 'id'>>): Promise<Skill> => {
+    if (USE_MOCK) return { ...(patch as Skill), id };
+    const { data } = await api.put(`/api/skills/${id}`, patch);
+    return data;
+  },
+  delete: async (id: string): Promise<void> => {
+    if (USE_MOCK) return;
+    await api.delete(`/api/skills/${id}`);
+  },
+  gapAnalysis: async (objectiveTitle: string, location?: string) => {
+    const { data } = await api.post(
+      '/api/skills/gap-analysis',
+      { objectiveTitle, location },
+      { timeout: AI_TIMEOUT }
+    );
+    return data as import('@/types/simulation').SkillGap;
   },
 };

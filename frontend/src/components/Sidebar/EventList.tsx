@@ -45,7 +45,7 @@ export default function EventList() {
               </p>
             </div>
             <button
-              onClick={() => removeEvent(event.id)}
+              onClick={() => removeEvent(event.id).catch(console.error)}
               className="text-slate-700 hover:text-red-400 text-xs opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
               title="Supprimer"
             >

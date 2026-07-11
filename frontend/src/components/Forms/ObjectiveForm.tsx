@@ -5,10 +5,13 @@ import { motion } from 'framer-motion';
 import { useCareerStore } from '@/store/career-store';
 import { pathsApi } from '@/lib/api';
 
-const FRENCH_CITIES = [
+const CITY_SUGGESTIONS = [
   'Paris', 'Lyon', 'Marseille', 'Toulouse', 'Bordeaux',
   'Nantes', 'Lille', 'Strasbourg', 'Rennes', 'Montpellier',
   'Nice', 'Grenoble', 'Remote France',
+  'Berlin', 'Londres', 'Amsterdam', 'Zurich', 'Genève',
+  'Montréal', 'Toronto', 'New York', 'San Francisco',
+  'Singapour', 'Tokyo', 'Dubaï', 'Remote International',
 ];
 
 const OBJECTIVE_SUGGESTIONS = [
@@ -31,30 +34,30 @@ export default function ObjectiveForm() {
 
     setError('');
     setIsLoading(true);
-    addObjective({ title: title.trim(), location });
-    // Get the objective we just added (last one)
-    const updatedObjectives = useCareerStore.getState().objectives;
-    const newObj = updatedObjectives[updatedObjectives.length - 1];
-
-    if (newObj) {
-      setObjectiveLoading(newObj.id, true);
-      try {
-        const path = await pathsApi.generate({
-          career_history: events,
-          objective_title: title.trim(),
-          location,
-        });
-        setObjectivePath(newObj.id, path);
-      } catch (err) {
-        const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-        setError(detail || 'Erreur de génération du chemin');
-      } finally {
-        setObjectiveLoading(newObj.id, false);
+    try {
+      const newObj = await addObjective({ title: title.trim(), location: location.trim() });
+      if (newObj) {
+        setObjectiveLoading(newObj.id, true);
+        try {
+          const path = await pathsApi.generate({
+            career_history: events,
+            objective_title: title.trim(),
+            location: location.trim(),
+          });
+          await setObjectivePath(newObj.id, path);
+        } catch (err) {
+          const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+          setError(detail || 'Erreur de génération du chemin');
+        } finally {
+          setObjectiveLoading(newObj.id, false);
+        }
       }
+      setTitle('');
+    } catch {
+      setError('Sauvegarde impossible — le serveur est-il démarré ?');
+    } finally {
+      setIsLoading(false);
     }
-
-    setTitle('');
-    setIsLoading(false);
   };
 
   return (
@@ -81,17 +84,21 @@ export default function ObjectiveForm() {
         </datalist>
       </div>
 
-      {/* Location */}
+      {/* Location — ville ou pays, libre (le marché n'est plus limité à la France) */}
       <div>
-        <select
+        <input
+          type="text"
           value={location}
           onChange={(e) => setLocation(e.target.value)}
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500 transition-colors appearance-none"
-        >
-          {FRENCH_CITIES.map((city) => (
-            <option key={city} value={city}>{city}</option>
+          placeholder="Ville ou pays (ex: Paris, Berlin, Tokyo...)"
+          list="city-suggestions"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
+        />
+        <datalist id="city-suggestions">
+          {CITY_SUGGESTIONS.map((city) => (
+            <option key={city} value={city} />
           ))}
-        </select>
+        </datalist>
       </div>
 
       {error && <p className="text-red-400 text-xs">{error}</p>}
