@@ -13,6 +13,14 @@ import SimulationsPanel from '@/components/Simulations/SimulationsPanel';
 import ComparisonView from '@/components/Simulations/ComparisonView';
 import SkillsPanel from '@/components/Skills/SkillsPanel';
 import DashboardPanel from '@/components/Dashboard/DashboardPanel';
+import AccessKeyScreen from '@/components/Auth/AccessKeyScreen';
+import {
+  authHeaders,
+  clearAccessKey,
+  getAccessKey,
+  setAccessKey,
+  UNAUTHORIZED_EVENT,
+} from '@/lib/auth';
 import { useCareerStore } from '@/store/career-store';
 
 type Tab =
@@ -43,18 +51,58 @@ interface AiInfo {
 export default function Home() {
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   const [aiInfo, setAiInfo] = useState<AiInfo | null>(null);
+  const [needsKey, setNeedsKey] = useState(false);
+  const [keyError, setKeyError] = useState<string | null>(null);
+  const [hasKey, setHasKey] = useState(false);
   const { events, objectives, isHydrated, hydrate, comparison } = useCareerStore();
 
-  useEffect(() => {
-    hydrate();
-
+  const bootstrap = () => {
+    setHasKey(!!getAccessKey());
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-    fetch(`${apiUrl}/api/config`)
-      .then((r) => r.json())
-      .then((data: AiInfo) => setAiInfo(data))
-      .catch(() => {}); // backend offline → pas d'indicateur
+    fetch(`${apiUrl}/api/config`, { headers: authHeaders() })
+      .then((r) => {
+        if (r.status === 401) {
+          const hadKey = !!getAccessKey();
+          clearAccessKey();
+          setHasKey(false);
+          setKeyError(hadKey ? 'Clé invalide' : null);
+          setNeedsKey(true);
+          return;
+        }
+        hydrate();
+        if (!r.ok) return;
+        return r.json().then((data: AiInfo) => setAiInfo(data));
+      })
+      .catch(() => hydrate()); // backend offline → pas d'indicateur, mode démo inchangé
+  };
+
+  useEffect(() => {
+    bootstrap();
+    const onUnauthorized = () => {
+      setHasKey(false);
+      setKeyError(null);
+      setNeedsKey(true);
+    };
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const handleKeySubmit = (key: string) => {
+    setAccessKey(key);
+    setNeedsKey(false);
+    setKeyError(null);
+    bootstrap();
+  };
+
+  const handleLogout = () => {
+    clearAccessKey();
+    window.location.reload();
+  };
+
+  if (needsKey) {
+    return <AccessKeyScreen onSubmit={handleKeySubmit} error={keyError} />;
+  }
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#0a0a0f]">
@@ -158,6 +206,15 @@ export default function Home() {
             </span>
           ) : (
             <span className="text-xs text-slate-700">Mode démo</span>
+          )}
+          {hasKey && (
+            <button
+              onClick={handleLogout}
+              className="text-[10px] text-slate-600 hover:text-slate-400"
+              title="Effacer la clé d'accès"
+            >
+              Se déconnecter
+            </button>
           )}
         </div>
       </div>
