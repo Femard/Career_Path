@@ -18,8 +18,8 @@ market insights. UI text, code comments and API error messages are **in French**
 
 ## Directory map
 - `backend/app/` — `main.py` (app, CORS, routers, `/health`, `/api/config`), `database.py`, `models.py`, `schemas.py`
-- `backend/app/api/` — one router per resource: events, objectives, skills, resources, simulations, paths, market
-- `backend/app/services/ai_service.py` — every LLM prompt + JSON parsing; `services/resources/` — YouTube, arXiv, Adzuna clients, aggregator, cache
+- `backend/app/api/` — one router per resource: events, objectives, skills, resources, simulations, paths, market, trajectories
+- `backend/app/services/ai_service.py` — every LLM prompt + JSON parsing; `services/resources/` — YouTube, arXiv, Adzuna, France Travail (`france_travail.py`, optional OAuth2 client with one scope per API), aggregator, cache; `services/trajectories.py` — Trajectoires star map + sourced metrics
 - `frontend/src/app/` — single page (`page.tsx`) + layout; tabs/panels live in components
 - `frontend/src/components/<Feature>/` — Dashboard, PathCanvas, Sidebar, Forms, Skills, Resources, Simulations, Market
 - `frontend/src/lib/api.ts` — all HTTP calls (axios, `USE_MOCK` flag, mock data); `store/career-store.ts` — Zustand store
@@ -31,7 +31,7 @@ market insights. UI text, code comments and API error messages are **in French**
 - Updates use `model_dump(exclude_unset=True)` + `setattr`. Schemas: `XCreate` / `XUpdate` / `XResponse`.
 - AI calls go through `_call_ai_json(prompt, task=...)` (one automatic retry on parse failure). Add new prompts there, not in routers.
 - External sources are optional: no key → the source is reported "unavailable" in the UI, the rest keeps working.
-  Adzuna salaries are real; anything else is an AI estimate and must be labelled as such.
+  Adzuna salaries are real; anything else is an AI estimate and must be labelled as such. Every Trajectoires number goes through `SourcedValue {value, source, sourceUrl, checkedAt, estimated}`.
 - Frontend: `@/` path alias, function components, state in Zustand, API calls only via `lib/api.ts`.
   Long AI calls use `AI_TIMEOUT` (180 s, matches the nginx `proxy_read_timeout`).
 - When you add a backend field, update `schemas.py`, `models.py`, and the matching `frontend/src/types/*.ts`.

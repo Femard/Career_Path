@@ -14,6 +14,7 @@ import ComparisonView from '@/components/Simulations/ComparisonView';
 import SkillsPanel from '@/components/Skills/SkillsPanel';
 import DashboardPanel from '@/components/Dashboard/DashboardPanel';
 import { useCareerStore } from '@/store/career-store';
+import TrajectoriesPanel from '@/components/Trajectories/TrajectoriesPanel';
 
 type Tab =
   | 'dashboard'
@@ -22,7 +23,8 @@ type Tab =
   | 'skills'
   | 'resources'
   | 'simulations'
-  | 'market';
+  | 'market'
+  | 'trajectories';
 
 const TABS: { id: Tab; label: string; emoji: string }[] = [
   { id: 'dashboard', label: 'Accueil', emoji: '🏠' },
@@ -32,6 +34,7 @@ const TABS: { id: Tab; label: string; emoji: string }[] = [
   { id: 'resources', label: 'Ressources', emoji: '📚' },
   { id: 'simulations', label: 'Simulations', emoji: '🔀' },
   { id: 'market', label: 'Marché', emoji: '📊' },
+  { id: 'trajectories', label: 'Trajectoires', emoji: '🧭' },
 ];
 
 interface AiInfo {
@@ -139,6 +142,7 @@ export default function Home() {
               {activeTab === 'resources' && <ResourcesPanel />}
               {activeTab === 'simulations' && <SimulationsPanel />}
               {activeTab === 'market' && <MarketPanel />}
+              {activeTab === 'trajectories' && <TrajectoriesPanel />}
             </motion.div>
           </AnimatePresence>
         </div>

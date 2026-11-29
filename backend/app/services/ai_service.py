@@ -417,6 +417,51 @@ Donne un verdict en 3-5 phrases en français : quel scénario recommandes-tu et 
     return raw.strip()
 
 
+async def estimate_transition_times(current_title: str, targets: List[dict]) -> dict:
+    """Estime (IA) le temps de transition en mois vers chaque métier cible. Retourne {id: mois}."""
+    if not targets:
+        return {}
+
+    lines = []
+    known_ids = set()
+    for target in targets:
+        tid = target["id"]
+        known_ids.add(tid)
+        missing = target.get("missing") or []
+        missing_text = ", ".join(missing) if missing else "inconnues"
+        lines.append(f"- {tid} : {target['label']} — compétences manquantes : {missing_text}")
+
+    targets_text = "\n".join(lines)
+    prompt = f"""Tu es un conseiller en transition professionnelle pour un profil tech en France.
+
+Poste actuel : {current_title}
+
+Métiers cibles à évaluer (en supposant un apprentissage à temps partiel en parallèle du poste actuel) :
+{targets_text}
+
+Estime le temps réaliste en mois entiers pour atteindre chacun de ces métiers cibles.
+
+Réponds UNIQUEMENT avec cet objet JSON valide :
+{{"estimates": [{{"id": "...", "months": 6}}]}}
+
+Règles :
+- Réutilise exactement les identifiants ("id") fournis ci-dessus
+- "months" doit être un entier positif (apprentissage à temps partiel en parallèle d'un emploi)
+- Réponds UNIQUEMENT en JSON, rien d'autre"""
+
+    data = await _call_ai_json(prompt, task="transition_times", max_tokens=1536)
+    result = {}
+    for item in data.get("estimates") or []:
+        if not isinstance(item, dict):
+            continue
+        tid = item.get("id")
+        months = item.get("months")
+        if tid in known_ids and isinstance(months, (int, float)) and not isinstance(months, bool):
+            clamped = max(0, min(120, int(round(months))))
+            result[tid] = clamped
+    return result
+
+
 async def analyze_skill_gap(
     skills: List,
     objective_title: str,
