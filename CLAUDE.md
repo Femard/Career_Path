@@ -3,8 +3,10 @@
 ## Ecosystem card
 
 - Why: "créer une app qui me permet d'être un bon ingénieur dans le sens compétence mais aussi par rapport au
-  marché du travail, c'est-à-dire pouvoir me vendre facilement, ne pas me retrouver sans travail, notamment à cause
-  de l'IA, parce que j'ai manqué quelque chose"
+  marché du travail […] ne pas me retrouver sans travail, notamment à cause de l'IA, parce que j'ai manqué quelque
+  chose" — un visualisateur de mes objectifs, formations et des métiers visés à moyen/long terme avec les salaires,
+  des simulations de choix de vie et ce qu'ils impliquent, et surtout la recherche de formations, certifs et badges
+  qui auront un impact sur ma carrière (montée en compétence, pas le CV / « savoir se vendre »)
 - Role: personal career manager — timeline, AI objective paths, skills + gap analysis, learning resources,
   what-if simulations, market insights · Status: active · Single user (Matheo only)
 - Depends on: Ollama (default, `AI_PROVIDER`) or Anthropic API; Adzuna, YouTube Data API, arXiv; FastAPI backend
