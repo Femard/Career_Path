@@ -58,7 +58,7 @@ export default function Home() {
 
   const bootstrap = () => {
     setHasKey(!!getAccessKey());
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
     fetch(`${apiUrl}/api/config`, { headers: authHeaders() })
       .then((r) => {
         if (r.status === 401) {
