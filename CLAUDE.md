@@ -9,4 +9,4 @@
 - Project log: none
 - Workspace map: `../CLAUDE.md` (all apps, ports, integration rules)
 
-See `README.md` for setup and features.
+See `README.md` for setup and features. Agent context (conventions, gotchas, verify): `.harness/context.md`.
