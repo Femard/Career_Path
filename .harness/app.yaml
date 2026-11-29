@@ -1,9 +1,9 @@
 name: Career_Path
-setup: cd frontend && npm ci
-verify:            # lint, build (build also type-checks), backend syntax check
+setup: cd frontend && npm ci && cd .. && python -m pip install -r backend/requirements-dev.txt
+verify:            # lint, build (build also type-checks), backend tests (pytest, offline)
   - cd frontend && npm run lint
   - cd frontend && npm run build
-  - python -m compileall -q backend/app
+  - cd backend && python -m pytest -q
 deploy: none
-autonomy: 1        # no tests exist yet (backend or frontend)
+autonomy: 1        # backend pytest suite; no frontend tests
 allow: []
