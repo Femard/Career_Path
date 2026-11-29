@@ -12,6 +12,7 @@ import ResourcesPanel from '@/components/Resources/ResourcesPanel';
 import SimulationsPanel from '@/components/Simulations/SimulationsPanel';
 import ComparisonView from '@/components/Simulations/ComparisonView';
 import SkillsPanel from '@/components/Skills/SkillsPanel';
+import CertificationsPanel from '@/components/Certifications/CertificationsPanel';
 import DashboardPanel from '@/components/Dashboard/DashboardPanel';
 import { useCareerStore } from '@/store/career-store';
 
@@ -20,6 +21,7 @@ type Tab =
   | 'events'
   | 'objectives'
   | 'skills'
+  | 'certifications'
   | 'resources'
   | 'simulations'
   | 'market';
@@ -29,6 +31,7 @@ const TABS: { id: Tab; label: string; emoji: string }[] = [
   { id: 'events', label: 'Parcours', emoji: '📍' },
   { id: 'objectives', label: 'Objectifs', emoji: '🎯' },
   { id: 'skills', label: 'Compétences', emoji: '🛠️' },
+  { id: 'certifications', label: 'Certifs', emoji: '🎓' },
   { id: 'resources', label: 'Ressources', emoji: '📚' },
   { id: 'simulations', label: 'Simulations', emoji: '🔀' },
   { id: 'market', label: 'Marché', emoji: '📊' },
@@ -136,6 +139,7 @@ export default function Home() {
               )}
 
               {activeTab === 'skills' && <SkillsPanel />}
+              {activeTab === 'certifications' && <CertificationsPanel />}
               {activeTab === 'resources' && <ResourcesPanel />}
               {activeTab === 'simulations' && <SimulationsPanel />}
               {activeTab === 'market' && <MarketPanel />}

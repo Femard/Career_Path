@@ -1,5 +1,11 @@
 import axios from 'axios';
 import { CareerEvent, CareerPath, MarketInsight, Objective, Skill } from '@/types/career';
+import {
+  Certification,
+  CertificationFilters,
+  CertificationProgress,
+  CertificationStatus,
+} from '@/types/certifications';
 import { AggregatedResources, ResourceItem, SavedResource, SourceStatus } from '@/types/resources';
 import { ComparisonResult, Scenario, ScenarioCreate } from '@/types/simulation';
 
@@ -313,5 +319,52 @@ export const skillsApi = {
       { timeout: AI_TIMEOUT }
     );
     return data as import('@/types/simulation').SkillGap;
+  },
+};
+
+export const certificationsApi = {
+  list: async (filters: CertificationFilters = {}): Promise<Certification[]> => {
+    if (USE_MOCK) return [];
+    const params: Record<string, string | number | boolean> = {};
+    if (filters.publisher) params.publisher = filters.publisher;
+    if (filters.type) params.type = filters.type;
+    if (filters.maxCost !== undefined && !Number.isNaN(filters.maxCost)) {
+      params.max_cost = filters.maxCost;
+    }
+    if (filters.cpf !== undefined) params.cpf = filters.cpf;
+    if (filters.level) params.level = filters.level;
+    const { data } = await api.get('/api/certifications/', {
+      params,
+      timeout: AI_TIMEOUT,
+    });
+    return data;
+  },
+  get: async (id: string): Promise<Certification> => {
+    const { data } = await api.get(`/api/certifications/${id}`, {
+      timeout: AI_TIMEOUT,
+    });
+    return data;
+  },
+  listProgress: async (): Promise<CertificationProgress[]> => {
+    if (USE_MOCK) return [];
+    const { data } = await api.get('/api/certifications/progress');
+    return data;
+  },
+  updateProgress: async (
+    id: string,
+    body: {
+      status: CertificationStatus;
+      startedAt?: string | null;
+      obtainedAt?: string | null;
+      notes?: string | null;
+    }
+  ): Promise<CertificationProgress> => {
+    if (USE_MOCK) return { certificationId: id, ...body };
+    const { data } = await api.put(`/api/certifications/${id}/progress`, body);
+    return data;
+  },
+  resetProgress: async (id: string): Promise<void> => {
+    if (USE_MOCK) return;
+    await api.delete(`/api/certifications/${id}/progress`);
   },
 };

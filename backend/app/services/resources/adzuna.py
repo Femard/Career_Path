@@ -1,6 +1,8 @@
 import logging
 import os
+from datetime import datetime, timezone
 from typing import List, Optional
+from urllib.parse import quote_plus
 
 import httpx
 
@@ -33,6 +35,12 @@ CURRENCY_BY_CODE = {
     "mx": "MXN",
 }
 
+SITE_BY_CODE = {
+    "fr": "https://www.adzuna.fr",
+    "gb": "https://www.adzuna.co.uk",
+    "de": "https://www.adzuna.de",
+}
+
 
 def country_to_code(country: str) -> Optional[str]:
     c = (country or "").strip().lower()
@@ -53,10 +61,17 @@ def _credentials() -> dict:
     return {"app_id": app_id, "app_key": app_key}
 
 
-async def _search(role: str, country_code: str, city: Optional[str], per_page: int) -> dict:
+async def _search(
+    role: str,
+    country_code: str,
+    city: Optional[str],
+    per_page: int,
+    *,
+    phrase: bool = False,
+) -> dict:
     params = {
         **_credentials(),
-        "what": role,
+        ("what_phrase" if phrase else "what"): role,
         "results_per_page": per_page,
         "content-type": "application/json",
     }
@@ -130,3 +145,24 @@ async def search_jobs(role: str, country: str, city: Optional[str] = None, max_r
             )
         )
     return items
+
+
+@ttl_cache(ttl_seconds=86400)
+async def get_certification_stats(query: str, country_code: str) -> dict:
+    """Nombre d'offres citant la phrase exacte + salaire moyen de ces offres (si ≥ 3 salaires)."""
+    data = await _search(query, country_code, None, per_page=50, phrase=True)
+    mids = []
+    for job in data.get("results", []):
+        smin, smax = job.get("salary_min"), job.get("salary_max")
+        if smin and smax and smin > 1000:
+            mids.append((smin + smax) / 2)
+    site = SITE_BY_CODE.get(country_code, "https://www.adzuna.com")
+    return {
+        "country": country_code,
+        "count": int(data.get("count") or 0),
+        "avg_salary": int(sum(mids) / len(mids)) if len(mids) >= 3 else None,
+        "salary_sample_size": len(mids),
+        "currency": CURRENCY_BY_CODE.get(country_code, "EUR"),
+        "source_url": f"{site}/search?q={quote_plus(query)}",
+        "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }

@@ -21,6 +21,7 @@ from app.api.objectives import router as objectives_router
 from app.api.resources import router as resources_router
 from app.api.simulations import router as simulations_router
 from app.api.skills import router as skills_router
+from app.api.certifications import router as certifications_router
 from app.services.ai_service import get_ai_info
 
 app = FastAPI(
@@ -46,6 +47,7 @@ app.include_router(objectives_router)
 app.include_router(resources_router)
 app.include_router(simulations_router)
 app.include_router(skills_router)
+app.include_router(certifications_router)
 
 
 @app.on_event("startup")
