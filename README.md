@@ -51,6 +51,16 @@ docker compose up -d --build   # nginx :80 → frontend + backend, volume SQLite
 
 Pour réinitialiser la base : supprimer le volume `db_data` (`docker compose down -v`).
 
+### 4. Tests backend
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+SQLite en mémoire, IA et API externes simulées, aucun appel réseau.
+
 ## Variables d'environnement (backend/.env)
 
 ```

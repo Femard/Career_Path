@@ -14,7 +14,7 @@ market insights. UI text, code comments and API error messages are **in French**
 - Backend: `cd backend && python -m venv venv && pip install -r requirements.txt && uvicorn app.main:app --reload`.
   Copy `.env.example` → `.env`. Port 8000 collides with the brain API on this PC: `start-local.ps1` uses **8010**
   and sets `NEXT_PUBLIC_API_URL=http://localhost:8010`.
-- Harness verify: lint, build, `python -m compileall -q backend/app` (syntax only; backend deps are not installed by setup).
+- Backend tests: `cd backend && pip install -r requirements-dev.txt && python -m pytest -q` (in-memory SQLite, AI + external APIs mocked, offline). Harness verify: lint, build, pytest.
 
 ## Directory map
 - `backend/app/` — `main.py` (app, CORS, routers, `/health`, `/api/config`), `database.py`, `models.py`, `schemas.py`
@@ -35,6 +35,7 @@ market insights. UI text, code comments and API error messages are **in French**
 - Frontend: `@/` path alias, function components, state in Zustand, API calls only via `lib/api.ts`.
   Long AI calls use `AI_TIMEOUT` (180 s, matches the nginx `proxy_read_timeout`).
 - When you add a backend field, update `schemas.py`, `models.py`, and the matching `frontend/src/types/*.ts`.
+- Tests: `backend/tests/`, override `get_db` via `app.dependency_overrides`, mock `ai_service._call_ai` (never `with TestClient(app)` — it runs startup `create_tables` on the real DB).
 
 ## Gotchas
 - **No migrations (no Alembic)**: `create_all` never alters existing tables. When you add a column to an existing table,
@@ -45,6 +46,4 @@ market insights. UI text, code comments and API error messages are **in French**
 - README says Claude model `claude-sonnet-4-6`; check `CLAUDE_MODEL` in `ai_service.py` before changing it.
 
 ## Untested
-Everything. No pytest suite, no frontend test runner, no CI. The only verification is lint + build + backend syntax compile.
-The highest-value first tests: backend routers (FastAPI `TestClient` + in-memory SQLite, AI service mocked) and
-`_parse_json_response` in `ai_service.py`.
+Frontend (no test runner, only lint + build). Backend not covered: `/api/paths`, `/api/market`, `/api/resources` (search/aggregator, YouTube/arXiv/Adzuna clients), `/compare`, `/gap-analysis`, `ensure_columns` migrations.
