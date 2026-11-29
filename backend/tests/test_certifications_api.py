@@ -42,6 +42,16 @@ def test_list_certifications_filters(client):
     assert len(affordable.json()) > 0
     assert all(item["cost"] is not None and item["cost"] <= 150 for item in affordable.json())
 
+    aws_only = client.get("/api/certifications/?publisher=aws")
+    assert aws_only.status_code == 200
+    assert len(aws_only.json()) > 0
+    assert all("aws" in item["publisher"].lower() for item in aws_only.json())
+
+    advanced = client.get("/api/certifications/?level=avance")
+    assert advanced.status_code == 200
+    assert len(advanced.json()) > 0
+    assert all(item["level"] == "avance" for item in advanced.json())
+
 
 def test_list_certifications_with_mocked_ai(client, fake_ai):
     fake_ai(
@@ -92,3 +102,59 @@ def test_get_unknown_certification_returns_404(client):
     resp = client.get("/api/certifications/inconnue")
     assert resp.status_code == 404
     assert resp.json()["detail"] == "Certification introuvable"
+
+
+def test_get_certification_adzuna_salary_premium_and_error_degradation(client, monkeypatch):
+    monkeypatch.setenv("ADZUNA_APP_ID", "x")
+    monkeypatch.setenv("ADZUNA_APP_KEY", "y")
+
+    async def fake_search(query, country_code, city, per_page, *, phrase=False):
+        salary = 72000 if phrase else 60000
+        return {
+            "count": 42,
+            "results": [
+                {"salary_min": salary, "salary_max": salary},
+                {"salary_min": salary, "salary_max": salary},
+                {"salary_min": salary, "salary_max": salary},
+            ],
+        }
+
+    monkeypatch.setattr(adzuna, "_search", fake_search)
+
+    resp = client.get("/api/certifications/aws-ml-engineer-associate")
+    assert resp.status_code == 200
+    by_key = {c["key"]: c for c in resp.json()["impact"]["components"]}
+    assert by_key["demand"]["source"] == "Adzuna"
+    assert by_key["salary"]["available"] is True
+    assert by_key["salary"]["value"] == 100
+
+    adzuna.get_certification_stats.cache_clear()
+    adzuna.get_salary_stats.cache_clear()
+
+    async def failing_search(*args, **kwargs):
+        raise RuntimeError("Adzuna timeout")
+
+    monkeypatch.setattr(adzuna, "_search", failing_search)
+    degraded = client.get("/api/certifications/aws-ml-engineer-associate")
+    assert degraded.status_code == 200
+    degraded_by_key = {c["key"]: c for c in degraded.json()["impact"]["components"]}
+    assert degraded_by_key["demand"]["available"] is False
+    assert degraded_by_key["salary"]["available"] is False
+
+
+def test_certifications_use_db_skills_and_objectives_for_fit(client):
+    skill_resp = client.post("/api/skills/", json={"name": "MLOps", "level": 2, "targetLevel": 4})
+    assert skill_resp.status_code == 201
+    obj_resp = client.post(
+        "/api/objectives/",
+        json={"title": "Machine Learning Engineer", "location": "Paris", "color": "#3b82f6"},
+    )
+    assert obj_resp.status_code == 201
+
+    resp = client.get("/api/certifications/aws-ml-engineer-associate")
+    assert resp.status_code == 200
+    fit = next(c for c in resp.json()["impact"]["components"] if c["key"] == "fit")
+    assert fit["available"] is True
+    assert fit["value"] == 65
+    assert "MLOps" in fit["explanation"]
+    assert "Machine Learning Engineer" in fit["explanation"]

@@ -59,3 +59,29 @@ def test_certification_progress_validation_404_and_delete(client):
 
     assert client.get("/api/certifications/progress").json() == []
     assert client.delete("/api/certifications/aws-ai-practitioner/progress").status_code == 404
+
+
+def test_certification_progress_preserves_explicit_dates_and_appears_in_list(client):
+    put_resp = client.put(
+        "/api/certifications/aws-ml-engineer-associate/progress",
+        json={
+            "status": "obtained",
+            "startedAt": "2026-01-10",
+            "obtainedAt": "2026-03-15",
+            "notes": "Examen réussi",
+        },
+    )
+    assert put_resp.status_code == 200
+    prog = put_resp.json()
+    assert prog["certificationId"] == "aws-ml-engineer-associate"
+    assert prog["name"] == "AWS Certified Machine Learning Engineer – Associate (MLA-C01)"
+    assert prog["startedAt"] == "2026-01-10"
+    assert prog["obtainedAt"] == "2026-03-15"
+    assert prog["notes"] == "Examen réussi"
+
+    listed = client.get("/api/certifications/?publisher=AWS&type=certification")
+    assert listed.status_code == 200
+    by_id = {item["id"]: item for item in listed.json()}
+    assert by_id["aws-ml-engineer-associate"]["progress"]["status"] == "obtained"
+    assert by_id["aws-ml-engineer-associate"]["progress"]["obtainedAt"] == "2026-03-15"
+    assert by_id["aws-ai-practitioner"]["progress"] is None
