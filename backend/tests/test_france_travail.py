@@ -37,7 +37,17 @@ def _set_credentials(monkeypatch):
     monkeypatch.setenv("FRANCE_TRAVAIL_CLIENT_SECRET", "test-secret")
 
 
-def test_sans_credentials_source_indisponible(monkeypatch):
+@pytest.mark.parametrize(
+    ("fn", "arg"),
+    [
+        (france_travail.romeo_predict, "développeur"),
+        (france_travail.get_metier, "M1805"),
+        (france_travail.get_competences, "M1805"),
+        (france_travail.get_market_stats, "M1805"),
+        (france_travail.get_access_rate, "M1805"),
+    ],
+)
+def test_sans_credentials_source_indisponible(monkeypatch, fn, arg):
     called = False
 
     async def _spy_send(*args, **kwargs):
@@ -48,7 +58,7 @@ def test_sans_credentials_source_indisponible(monkeypatch):
     monkeypatch.setattr(france_travail, "_send", _spy_send)
 
     with pytest.raises(SourceUnavailable) as exc_info:
-        asyncio.run(france_travail.romeo_predict("développeur"))
+        asyncio.run(fn(arg))
 
     assert exc_info.value.source == "france_travail"
     assert called is False
@@ -251,5 +261,196 @@ def test_api_403_scope(monkeypatch):
 def test_aucune_table_rome_en_dur():
     assert not hasattr(france_travail, "_TITLE_TO_ROME")
     assert not hasattr(france_travail, "_DEFAULT_ROME")
+    assert not hasattr(france_travail, "_CITY_TO_REGION")
+    assert not hasattr(france_travail, "_DEFAULT_REGION")
     legacy_path = Path(app.__file__).parent / "services" / "france_travail_service.py"
     assert not legacy_path.exists()
+
+
+def test_token_renouvele_apres_expiration(monkeypatch):
+    _set_credentials(monkeypatch)
+    clock = [1000.0]
+    monkeypatch.setattr(france_travail.time, "monotonic", lambda: clock[0])
+
+    calls = fake_send(
+        monkeypatch,
+        {
+            france_travail.TOKEN_URL: (200, {"access_token": "tok", "expires_in": 120}),
+            france_travail.PATHS["romeo"]: (200, []),
+        },
+    )
+
+    asyncio.run(france_travail.romeo_predict("titre A"))
+    clock[0] = 1050.0
+    asyncio.run(france_travail.romeo_predict("titre B"))
+    assert len([c for c in calls if france_travail.TOKEN_URL in c[1]]) == 1
+
+    clock[0] = 1070.0  # > 1000 + 120 - 60
+    asyncio.run(france_travail.romeo_predict("titre C"))
+    assert len([c for c in calls if france_travail.TOKEN_URL in c[1]]) == 2
+
+
+def test_cache_ttl_evite_double_appel_api(monkeypatch):
+    _set_credentials(monkeypatch)
+    calls = fake_send(
+        monkeypatch,
+        {
+            france_travail.TOKEN_URL: (200, {"access_token": "tok", "expires_in": 1500}),
+            "/rome-metiers/": (
+                200,
+                {"code": "M1805", "libelle": "Études et dev", "mobilites": []},
+            ),
+        },
+    )
+
+    first = asyncio.run(france_travail.get_metier("M1805"))
+    second = asyncio.run(france_travail.get_metier("M1805"))
+    assert first == second
+    assert len([c for c in calls if "/rome-metiers/" in c[1]]) == 1
+
+
+def test_mobilites_sortantes_et_404(monkeypatch):
+    _set_credentials(monkeypatch)
+    fake_send(
+        monkeypatch,
+        {
+            france_travail.TOKEN_URL: (200, {"access_token": "tok", "expires_in": 1500}),
+            "/rome-metiers/v1/metiers/metier/M1805": (
+                200,
+                {
+                    "codeRome": "M1805",
+                    "libelleRome": "Études et dev",
+                    "mobilitesSortantes": [
+                        {"metier": {"codeRome": "M1806", "libelleRome": "Conseil SI"}},
+                        {"metier": {"codeRome": "M1806", "libelleRome": "Doublon"}},
+                        {"metier": {"codeRome": "M1405", "libelleRome": "Data science"}},
+                    ],
+                },
+            ),
+            "/rome-metiers/v1/metiers/metier/Z9999": (404, {"message": "not found"}),
+        },
+    )
+
+    res = asyncio.run(france_travail.get_metier("M1805"))
+    assert res is not None
+    assert res["mobilites"] == [
+        {"code": "M1806", "libelle": "Conseil SI"},
+        {"code": "M1405", "libelle": "Data science"},
+    ]
+    assert asyncio.run(france_travail.get_metier("Z9999")) is None
+
+
+def test_market_stats_nominal_partiel_et_inexploitable(monkeypatch):
+    _set_credentials(monkeypatch)
+    fake_send(
+        monkeypatch,
+        {
+            france_travail.TOKEN_URL: (200, {"access_token": "tok", "expires_in": 1500}),
+            france_travail.PATHS["offres"]: (
+                200,
+                {"listeValeursParPeriode": [{"codePeriode": "2025T4", "nombreOffres": 1450}]},
+            ),
+            france_travail.PATHS["tension"]: (
+                200,
+                {"listeValeursParPeriode": [{"codePeriode": "2025T4", "indicateurTension": "2,75"}]},
+            ),
+        },
+    )
+    res = asyncio.run(france_travail.get_market_stats("M1805"))
+    assert res["offres"] == 1450
+    assert res["tension"] == 2.75
+    assert res["periode"] == "2025T4"
+    assert res["checked_at"] == date.today().isoformat()
+    assert res["source_url"] == france_travail.DOC_URLS["marche"]
+
+    france_travail.clear_caches()
+    fake_send(
+        monkeypatch,
+        {
+            france_travail.TOKEN_URL: (200, {"access_token": "tok", "expires_in": 1500}),
+            france_travail.PATHS["offres"]: (403, {"message": "forbidden"}),
+            france_travail.PATHS["tension"]: (
+                200,
+                {"indicateurs": [{"periode": "2025T4", "tension": 3.1}]},
+            ),
+        },
+    )
+    partial = asyncio.run(france_travail.get_market_stats("M1805"))
+    assert partial["offres"] is None
+    assert partial["tension"] == 3.1
+
+    france_travail.clear_caches()
+    fake_send(
+        monkeypatch,
+        {
+            france_travail.TOKEN_URL: (200, {"access_token": "tok", "expires_in": 1500}),
+            france_travail.PATHS["offres"]: (200, {"unexpected": "format"}),
+            france_travail.PATHS["tension"]: (200, {"unexpected": "format"}),
+        },
+    )
+    unparsed = asyncio.run(france_travail.get_market_stats("M1805"))
+    assert unparsed["offres"] is None
+    assert unparsed["tension"] is None
+
+
+def test_access_rate_nominal_et_401(monkeypatch):
+    _set_credentials(monkeypatch)
+    fake_send(
+        monkeypatch,
+        {
+            france_travail.TOKEN_URL: (200, {"access_token": "tok", "expires_in": 1500}),
+            france_travail.PATHS["acces_emploi"]: (
+                200,
+                {"listeValeursParPeriode": [{"libellePeriode": "T4 2025", "valeurPrincipaleTaux": 64.2}]},
+            ),
+        },
+    )
+    res = asyncio.run(france_travail.get_access_rate("M1805"))
+    assert res["taux"] == 64.2
+    assert res["periode"] == "T4 2025"
+    assert res["checked_at"] == date.today().isoformat()
+    assert res["source_url"] == france_travail.DOC_URLS["acces_emploi"]
+
+    france_travail.clear_caches()
+    fake_send(
+        monkeypatch,
+        {
+            france_travail.TOKEN_URL: (200, {"access_token": "tok", "expires_in": 1500}),
+            france_travail.PATHS["acces_emploi"]: (401, {"error": "unauthorized"}),
+        },
+    )
+    with pytest.raises(SourceUnavailable) as exc_info:
+        asyncio.run(france_travail.get_access_rate("M1805"))
+    assert exc_info.value.source == "france_travail:acces_emploi"
+
+
+def test_rate_limit_429_et_timeout_reseau(monkeypatch):
+    _set_credentials(monkeypatch)
+    fake_send(
+        monkeypatch,
+        {
+            france_travail.TOKEN_URL: (200, {"access_token": "tok", "expires_in": 1500}),
+            france_travail.PATHS["romeo"]: (429, {"message": "too many requests"}),
+        },
+    )
+    with pytest.raises(SourceUnavailable) as exc_info:
+        asyncio.run(france_travail.romeo_predict("dev"))
+    assert exc_info.value.source == "france_travail:romeo"
+
+    class _TimeoutClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def request(self, method, url, **kwargs):
+            raise httpx.ReadTimeout("timeout")
+
+    monkeypatch.setattr(france_travail.httpx, "AsyncClient", _TimeoutClient)
+    with pytest.raises(SourceUnavailable) as net_exc:
+        asyncio.run(france_travail._send("GET", "https://api.francetravail.io/test"))
+    assert net_exc.value.source == "france_travail"
