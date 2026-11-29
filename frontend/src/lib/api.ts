@@ -219,6 +219,14 @@ export const marketApi = {
   },
 };
 
+export const trajectoriesApi = {
+  get: async (): Promise<import('@/types/trajectories').TrajectoriesResponse> => {
+    if (USE_MOCK) return { currentTitle: null, nodes: [], unavailableSources: [], message: null, generatedAt: '' };
+    const { data } = await api.get('/api/trajectories/', { timeout: AI_TIMEOUT });
+    return data;
+  },
+};
+
 export const resourcesApi = {
   search: async (
     q: string,

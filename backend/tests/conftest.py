@@ -4,6 +4,8 @@ import os
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ.pop("ADZUNA_APP_ID", None)
 os.environ.pop("ADZUNA_APP_KEY", None)
+os.environ.pop("FRANCE_TRAVAIL_CLIENT_ID", None)
+os.environ.pop("FRANCE_TRAVAIL_CLIENT_SECRET", None)
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -17,6 +19,8 @@ from app.main import app  # noqa: E402
 from app.services import ai_service  # noqa: E402
 from app.services.resources import adzuna, arxiv, youtube  # noqa: E402
 from app.services.resources.base import SourceUnavailable  # noqa: E402
+from app.services.resources import france_travail  # noqa: E402
+from app.services import trajectories  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -39,9 +43,14 @@ def no_network(monkeypatch):
     monkeypatch.delenv("ADZUNA_APP_KEY", raising=False)
     monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr(france_travail, "_send", _forbid_network)
+    monkeypatch.delenv("FRANCE_TRAVAIL_CLIENT_ID", raising=False)
+    monkeypatch.delenv("FRANCE_TRAVAIL_CLIENT_SECRET", raising=False)
 
     adzuna.get_salary_stats.cache_clear()
     adzuna.search_jobs.cache_clear()
+    france_travail.clear_caches()
+    trajectories._salary.cache_clear()
 
 
 @pytest.fixture
