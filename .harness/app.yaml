@@ -1,3 +1,9 @@
 name: Career_Path
-verify: []
-autonomy: 1
+setup: cd frontend && npm ci
+verify:            # lint, build (build also type-checks), backend syntax check
+  - cd frontend && npm run lint
+  - cd frontend && npm run build
+  - python -m compileall -q backend/app
+deploy: none
+autonomy: 1        # no tests exist yet (backend or frontend)
+allow: []
