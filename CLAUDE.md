@@ -9,7 +9,7 @@
   qui auront un impact sur ma carrière (montée en compétence, pas le CV / « savoir se vendre »)
 - Role: personal career manager — timeline, AI objective paths, skills + gap analysis, learning resources,
   what-if simulations, market insights · Status: active · Single user (Matheo only)
-- Depends on: Ollama (default, `AI_PROVIDER`) or Anthropic API; Adzuna, YouTube Data API, arXiv; FastAPI backend
+- Depends on: Gemini Flash (default, `AI_PROVIDER=gemini`, `GEMINI_API_KEY`), Anthropic API or Ollama; Adzuna, YouTube Data API, arXiv; FastAPI backend
   (`backend/`) + Next.js frontend (`frontend/`), docker/nginx deploy (Oracle Cloud)
 - Exposes: backend :8010 locally (`start-local.ps1`; :8000 inside docker, collides with the brain API), frontend :3000
 - Brain domain(s) written: none

@@ -5,7 +5,7 @@ learning resources (YouTube / arXiv / AI course suggestions), "what-if" simulati
 market insights. UI text, code comments and API error messages are **in French**: keep it that way.
 
 ## Stack
-- **backend/**: FastAPI 0.115, SQLAlchemy 2 (sync), SQLite, Pydantic v2, httpx. AI via Anthropic SDK *or* Ollama (`AI_PROVIDER`).
+- **backend/**: FastAPI 0.115, SQLAlchemy 2 (sync), SQLite, Pydantic v2, httpx. AI via Gemini REST (httpx), Anthropic SDK *or* Ollama (`AI_PROVIDER`).
 - **frontend/**: Next.js 14 App Router, TypeScript (strict), Tailwind, Zustand, axios, framer-motion, recharts.
 - **Deploy**: `docker-compose.yml` + `nginx/nginx.conf` (nginx :80 → frontend :3000 / backend :8000), `deploy.sh`.
 

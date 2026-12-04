@@ -2,6 +2,9 @@ import os
 
 # Doit être défini avant tout import de app.database / app.main
 os.environ["DATABASE_URL"] = "sqlite://"
+# CORS est configuré à l'import de app.main : on fige la valeur pour que le backend/.env
+# local (load_dotenv ne surcharge pas une variable déjà définie) n'influence pas les tests
+os.environ["CORS_ORIGINS"] = "http://localhost:3000"
 os.environ.pop("ADZUNA_APP_ID", None)
 os.environ.pop("ADZUNA_APP_KEY", None)
 
@@ -31,6 +34,7 @@ def no_network(monkeypatch):
 
     monkeypatch.setattr(ai_service, "_call_claude", _forbid_network)
     monkeypatch.setattr(ai_service, "_call_ollama", _forbid_network)
+    monkeypatch.setattr(ai_service, "_call_gemini", _forbid_network)
     monkeypatch.setattr(adzuna, "_search", _forbid_adzuna)
     monkeypatch.setattr(youtube, "search_videos", _forbid_network)
     monkeypatch.setattr(arxiv, "search_papers", _forbid_network)
@@ -39,6 +43,7 @@ def no_network(monkeypatch):
     monkeypatch.delenv("ADZUNA_APP_KEY", raising=False)
     monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("APP_ACCESS_KEY", raising=False)
 
     adzuna.get_salary_stats.cache_clear()

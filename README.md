@@ -64,8 +64,10 @@ SQLite en mémoire, IA et API externes simulées, aucun appel réseau.
 ## Variables d'environnement (backend/.env)
 
 ```
-# Fournisseur IA : "claude" ou "ollama"
-AI_PROVIDER=ollama
+# Fournisseur IA : "gemini", "claude" ou "ollama"
+AI_PROVIDER=gemini
+GEMINI_API_KEY=                       # si AI_PROVIDER=gemini
+GEMINI_MODEL=gemini-3.5-flash
 ANTHROPIC_API_KEY=sk-ant-...          # si AI_PROVIDER=claude
 OLLAMA_BASE_URL=http://localhost:11434
 OLLAMA_MODEL=qwen2.5:7b
@@ -85,6 +87,7 @@ APP_ACCESS_KEY=                       # clé d'accès (voir Sécurité)
 
 | Clé | Où | Notes |
 | --- | --- | --- |
+| `GEMINI_API_KEY` | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) → « Create API key » | Fournisseur IA par défaut (modèle Flash, rapide et peu coûteux) ; niveau gratuit soumis à des limites de débit |
 | `YOUTUBE_API_KEY` | [console.cloud.google.com](https://console.cloud.google.com/apis/credentials) → créer un projet → activer « YouTube Data API v3 » → créer une clé API | Quota gratuit 10 000 unités/jour (une recherche = 100 unités) ; l'app met en cache 24h pour l'économiser |
 | `ADZUNA_APP_ID` + `ADZUNA_APP_KEY` | [developer.adzuna.com](https://developer.adzuna.com/) → inscription gratuite | Offres d'emploi + salaires réels pour ~20 pays (FR, DE, GB, US, CA...) ; hors couverture → estimation IA étiquetée |
 | arXiv | — | Aucune clé nécessaire |
@@ -114,5 +117,5 @@ Groupes d'endpoints : `/api/events`, `/api/objectives`, `/api/skills` (+ `/gap-a
 
 - **Frontend** : Next.js 14 + TypeScript + Tailwind CSS + Framer Motion + Recharts + Zustand
 - **Backend** : FastAPI + Python + SQLAlchemy + SQLite
-- **IA** : Anthropic Claude (`claude-sonnet-4-6`) **ou** Ollama local (`qwen2.5:7b`), au choix via `AI_PROVIDER`
+- **IA** : Google Gemini Flash (`gemini-3.5-flash`), Anthropic Claude (`claude-sonnet-4-6`) **ou** Ollama local (`qwen2.5:7b`), au choix via `AI_PROVIDER`
 - **Sources externes** : YouTube Data API v3, arXiv (sans clé), Adzuna

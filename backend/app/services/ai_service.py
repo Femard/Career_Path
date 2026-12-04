@@ -13,11 +13,18 @@ from app.schemas import CareerPath, MarketInsight, SimulationResult, SkillGap
 logger = logging.getLogger("career_path.ai")
 
 # --- Provider configuration ---
-AI_PROVIDER = os.getenv("AI_PROVIDER", "claude").lower()  # "claude" or "ollama"
+AI_PROVIDER = os.getenv("AI_PROVIDER", "claude").lower()  # "claude", "gemini" or "ollama"
 
 # Claude
 CLAUDE_MODEL = "claude-sonnet-4-6"
 _anthropic = anthropic.AsyncAnthropic(api_key=os.getenv("ANTHROPIC_API_KEY", ""))
+
+# Gemini (Google AI Studio) — même variable GEMINI_API_KEY que insta_collection
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+# Les modèles Flash « réfléchissent » avant de répondre et ces tokens sont décomptés de
+# maxOutputTokens : on ajoute une marge pour ne pas tronquer la réponse JSON.
+GEMINI_THINKING_HEADROOM = 4096
 
 # Ollama — qwen2.5:7b : excellent pour JSON structuré et le français
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
@@ -27,7 +34,14 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
 def get_ai_info() -> dict:
     if AI_PROVIDER == "ollama":
         return {"provider": "ollama", "model": OLLAMA_MODEL, "base_url": OLLAMA_BASE_URL}
+    if AI_PROVIDER == "gemini":
+        return {"provider": "gemini", "model": GEMINI_MODEL}
     return {"provider": "claude", "model": CLAUDE_MODEL}
+
+
+def _provider_label() -> str:
+    info = get_ai_info()
+    return f"{info['provider'].capitalize()} ({info['model']})"
 
 
 async def _call_ai(
@@ -37,7 +51,7 @@ async def _call_ai(
     temperature: float = 0.2,
 ) -> str:
     """Route the prompt to the configured AI provider, log everything, return raw text."""
-    provider_label = f"Ollama ({OLLAMA_MODEL})" if AI_PROVIDER == "ollama" else f"Claude ({CLAUDE_MODEL})"
+    provider_label = _provider_label()
 
     logger.info("=" * 60)
     logger.info(f"[{task.upper()}] → {provider_label}")
@@ -48,6 +62,8 @@ async def _call_ai(
     try:
         if AI_PROVIDER == "ollama":
             raw = await _call_ollama(prompt, max_tokens=max_tokens, temperature=temperature)
+        elif AI_PROVIDER == "gemini":
+            raw = await _call_gemini(prompt, max_tokens=max_tokens, temperature=temperature)
         else:
             raw = await _call_claude(prompt, max_tokens=max_tokens, temperature=temperature)
     except Exception as e:
@@ -86,6 +102,43 @@ async def _call_ollama(prompt: str, max_tokens: int = 2048, temperature: float =
         )
         resp.raise_for_status()
         return resp.json()["message"]["content"].strip()
+
+
+async def _call_gemini(prompt: str, max_tokens: int = 2048, temperature: float = 0.2) -> str:
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY non définie (requise si AI_PROVIDER=gemini)")
+
+    async with httpx.AsyncClient(timeout=180.0) as client:
+        resp = await client.post(
+            f"{GEMINI_BASE_URL}/models/{GEMINI_MODEL}:generateContent",
+            headers={"x-goog-api-key": api_key},  # en-tête plutôt que ?key= : pas de clé dans les logs d'URL
+            json={
+                "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                "generationConfig": {
+                    "temperature": temperature,
+                    "maxOutputTokens": max_tokens + GEMINI_THINKING_HEADROOM,
+                },
+            },
+        )
+        if resp.status_code >= 400:
+            # Le corps d'erreur Google explique la cause (clé invalide, modèle inconnu, quota…)
+            raise RuntimeError(f"Gemini HTTP {resp.status_code} : {resp.text[:500]}")
+        return _gemini_text(resp.json())
+
+
+def _gemini_text(data: dict) -> str:
+    candidates = data.get("candidates") or []
+    if not candidates:
+        reason = (data.get("promptFeedback") or {}).get("blockReason", "aucune réponse")
+        raise RuntimeError(f"Gemini : réponse vide ({reason})")
+    candidate = candidates[0]
+    parts = (candidate.get("content") or {}).get("parts") or []
+    # Ignore les éventuelles parties de « réflexion » ; ne garde que le texte de la réponse
+    text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+    if not text:
+        raise RuntimeError(f"Gemini : réponse sans texte (finishReason={candidate.get('finishReason')})")
+    return text
 
 
 def _parse_json_response(raw: str, task: str = "") -> dict:
