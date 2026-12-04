@@ -1,3 +1,4 @@
+from datetime import date
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 from typing import Optional, List, Literal
@@ -247,3 +248,67 @@ class SkillResponse(SkillCreate):
 class GapAnalysisRequest(CamelModel):
     objective_title: str
     location: Optional[str] = None
+
+
+# --- Certifications ---
+
+class Certification(CamelModel):
+    id: str
+    name: str
+    publisher: str
+    type: Literal["certification", "badge", "formation", "titre_rncp"]
+    cost: Optional[float] = None
+    currency: str = "EUR"
+    duration_hours: Optional[float] = None
+    level: Literal["debutant", "intermediaire", "avance"]
+    skills: List[str] = []
+    roles: List[str] = []
+    cpf_eligible: bool = False
+    url: str
+    source_url: str
+    checked_at: str
+    search_query: str
+    notes: Optional[str] = None
+
+
+class ScoreComponent(CamelModel):
+    key: Literal["demand", "salary", "fit", "cost"]
+    label: str
+    value: Optional[int] = None
+    weight: float
+    available: bool
+    estimated: bool = False
+    explanation: str
+    source: str
+    source_url: Optional[str] = None
+    checked_at: Optional[str] = None
+
+
+class ImpactScore(CamelModel):
+    total: Optional[int] = None
+    coverage: float
+    components: List[ScoreComponent]
+
+
+CertificationStatus = Literal["todo", "in_progress", "obtained"]
+
+
+class CertificationProgressUpdate(CamelModel):
+    status: CertificationStatus
+    started_at: Optional[date] = None
+    obtained_at: Optional[date] = None
+    notes: Optional[str] = None
+
+
+class CertificationProgressResponse(CamelModel):
+    certification_id: str
+    name: Optional[str] = None
+    status: CertificationStatus
+    started_at: Optional[date] = None
+    obtained_at: Optional[date] = None
+    notes: Optional[str] = None
+
+
+class CertificationResponse(Certification):
+    impact: ImpactScore
+    progress: Optional[CertificationProgressResponse] = None

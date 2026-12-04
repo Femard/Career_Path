@@ -5,12 +5,14 @@ import { motion } from 'framer-motion';
 import { useCareerStore } from '@/store/career-store';
 import {
   buildSinuousPath,
+  computeCertificationMarkers,
   computeEventWaypoints,
   computeObjectiveWaypoints,
   Point,
 } from '@/lib/svg-utils';
 import EventNode from './EventNode';
 import ObjectivePath from './ObjectivePath';
+import CertificationMarkers from './CertificationMarkers';
 
 const CANVAS_HEIGHT = 340;
 
@@ -28,7 +30,7 @@ export default function PathCanvas() {
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [canvasWidth, setCanvasWidth] = useState(1000);
-  const { events, objectives } = useCareerStore();
+  const { events, objectives, certificationProgress } = useCareerStore();
 
   // Position overrides per node
   const [eventOverrides, setEventOverrides] = useState<Record<string, Point>>({});
@@ -124,8 +126,34 @@ export default function PathCanvas() {
   const draggingObjKey =
     dragging?.target.kind === 'obj' ? dragging.target.key : null;
 
+  const certMarkers = useMemo(() => {
+    const items = certificationProgress
+      .filter(
+        (p): p is typeof p & { status: 'in_progress' | 'obtained' } =>
+          p.status === 'in_progress' || p.status === 'obtained'
+      )
+      .map((p) => {
+        const rawDate = p.obtainedAt ?? p.startedAt ?? null;
+        const year = new Date(rawDate ?? Date.now()).getFullYear();
+        return {
+          id: p.certificationId,
+          label: p.name ?? p.certificationId,
+          status: p.status,
+          year: Number.isNaN(year) ? new Date().getFullYear() : year,
+          date: rawDate,
+        };
+      });
+    return computeCertificationMarkers(
+      items,
+      effectiveEventPoints,
+      events.map((e) => e.startYear),
+      CANVAS_HEIGHT
+    );
+  }, [certificationProgress, effectiveEventPoints, events]);
+
   const maxObjX = effectiveObjWaypoints.flat().reduce((m, p) => Math.max(m, p.x), canvasWidth);
-  const svgWidth = Math.max(canvasWidth, maxObjX + 80);
+  const maxCertX = certMarkers.reduce((m, p) => Math.max(m, p.x), canvasWidth);
+  const svgWidth = Math.max(canvasWidth, maxObjX + 80, maxCertX + 80);
   const isEmpty = events.length === 0;
 
   return (
@@ -234,6 +262,9 @@ export default function PathCanvas() {
             onDragStart={startDrag({ kind: 'event', id: event.id }, effectiveEventPoints[i])}
           />
         ))}
+
+        {/* Certification markers */}
+        <CertificationMarkers markers={certMarkers} />
       </svg>
     </div>
   );

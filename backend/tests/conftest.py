@@ -15,7 +15,7 @@ from app import models  # noqa: F401, E402
 from app.database import Base, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services import ai_service  # noqa: E402
-from app.services.resources import adzuna, arxiv, youtube  # noqa: E402
+from app.services.resources import adzuna, arxiv, certifications, youtube  # noqa: E402
 from app.services.resources.base import SourceUnavailable  # noqa: E402
 
 
@@ -43,6 +43,8 @@ def no_network(monkeypatch):
 
     adzuna.get_salary_stats.cache_clear()
     adzuna.search_jobs.cache_clear()
+    adzuna.get_certification_stats.cache_clear()
+    certifications._ai_demand_estimates.cache_clear()
 
 
 @pytest.fixture

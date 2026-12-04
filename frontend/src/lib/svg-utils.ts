@@ -100,3 +100,89 @@ export function approximatePathLength(points: Point[]): number {
   }
   return len;
 }
+
+export interface CertMarker extends Point {
+  id: string;
+  label: string;
+  status: 'in_progress' | 'obtained';
+  date?: string | null;
+}
+
+export function computeCertificationMarkers(
+  items: {
+    id: string;
+    label: string;
+    status: 'in_progress' | 'obtained';
+    year: number;
+    date?: string | null;
+  }[],
+  eventPoints: Point[],
+  eventYears: number[],
+  canvasHeight: number
+): CertMarker[] {
+  const y = canvasHeight - 24;
+  const obtained = items
+    .filter((item) => item.status === 'obtained')
+    .sort((a, b) => a.year - b.year);
+  const inProgress = items.filter((item) => item.status === 'in_progress');
+
+  const pairs =
+    eventPoints.length >= 2 && eventYears.length === eventPoints.length
+      ? eventPoints
+          .map((pt, i) => ({ year: eventYears[i], x: pt.x }))
+          .sort((a, b) => a.year - b.year)
+      : null;
+
+  const interpolateX = (year: number): number => {
+    if (!pairs) return 80;
+    if (year <= pairs[0].year) return pairs[0].x;
+    const last = pairs[pairs.length - 1];
+    if (year >= last.year) return last.x;
+    for (let i = 0; i < pairs.length - 1; i++) {
+      const a = pairs[i];
+      const b = pairs[i + 1];
+      if (year >= a.year && year <= b.year) {
+        if (b.year === a.year) return a.x;
+        const t = (year - a.year) / (b.year - a.year);
+        return a.x + t * (b.x - a.x);
+      }
+    }
+    return last.x;
+  };
+
+  const markers: CertMarker[] = [];
+  let prevX: number | null = null;
+
+  obtained.forEach((item, i) => {
+    let x = pairs ? interpolateX(item.year) : 80 + i * 36;
+    if (prevX !== null && x < prevX + 28) {
+      x = prevX + 28;
+    }
+    prevX = x;
+    markers.push({
+      id: item.id,
+      label: item.label,
+      status: item.status,
+      date: item.date,
+      x,
+      y,
+    });
+  });
+
+  const lastEventX = eventPoints.length > 0 ? eventPoints[eventPoints.length - 1].x : 80;
+  const startInProgressX =
+    prevX !== null ? Math.max(lastEventX + 40, prevX + 28) : lastEventX + 40;
+
+  inProgress.forEach((item, i) => {
+    markers.push({
+      id: item.id,
+      label: item.label,
+      status: item.status,
+      date: item.date,
+      x: startInProgressX + i * 36,
+      y,
+    });
+  });
+
+  return markers;
+}

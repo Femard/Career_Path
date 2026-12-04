@@ -5,7 +5,7 @@ import logging
 import os
 import time
 from datetime import datetime
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from app.schemas import CareerPath, MarketInsight, SimulationResult, SkillGap
 
@@ -452,3 +452,47 @@ Règles :
 
     data = await _call_ai_json(prompt, task=task, max_tokens=1536)
     return SkillGap(**data)
+
+
+async def estimate_certification_demand(certs: List[dict], target_role: str) -> Dict[str, dict]:
+    """Estime la demande marché relative (0-100) d'une liste de certifications par IA."""
+    if not certs:
+        return {}
+
+    valid_ids = {c["id"] for c in certs if isinstance(c, dict) and c.get("id")}
+    lines = "\n".join(
+        f"- {c['id']} : {c['name']} ({c['publisher']})"
+        for c in certs
+        if isinstance(c, dict) and c.get("id")
+    )
+    prompt = f"""Tu es un expert du marché de l'emploi tech en France et en Europe.
+
+Évalue la demande relative sur le marché pour un·e « {target_role} » concernant chacune des certifications/formations ci-dessous :
+{lines}
+
+Réponds UNIQUEMENT avec cet objet JSON (sans markdown) :
+{{"estimates": [{{"id": "...", "score": 0-100, "rationale": "1 phrase"}}]}}
+
+Règles :
+- Reprends exactement l'identifiant "id" de la liste ci-dessus
+- "score" : entier entre 0 et 100 reflétant la demande recruteur en France/Europe
+- "rationale" : 1 phrase concise en français justifiant le score
+- Réponds UNIQUEMENT en JSON"""
+
+    # ~70 tokens par entrée (id + score + 1 phrase) : marge pour le catalogue complet
+    data = await _call_ai_json(prompt, task="cert_demand", max_tokens=max(2048, 100 * len(valid_ids)))
+    result: Dict[str, dict] = {}
+    for item in data.get("estimates", []):
+        if not isinstance(item, dict):
+            continue
+        cid = item.get("id")
+        raw_score = item.get("score")
+        if cid not in valid_ids or isinstance(raw_score, bool) or raw_score is None:
+            continue
+        try:
+            score = max(0, min(100, int(round(float(raw_score)))))
+        except (TypeError, ValueError):
+            continue
+        rationale = str(item.get("rationale") or "").strip()
+        result[cid] = {"score": score, "rationale": rationale}
+    return result

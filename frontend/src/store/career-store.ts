@@ -1,8 +1,16 @@
 import { create } from 'zustand';
 import { CareerEvent, MarketInsight, Objective, OBJECTIVE_COLORS, Skill } from '@/types/career';
+import { CertificationProgress, CertificationStatus } from '@/types/certifications';
 import { SavedResource } from '@/types/resources';
 import { ComparisonResult, Scenario, ScenarioCreate } from '@/types/simulation';
-import { eventsApi, objectivesApi, resourcesApi, simulationsApi, skillsApi } from '@/lib/api';
+import {
+  certificationsApi,
+  eventsApi,
+  objectivesApi,
+  resourcesApi,
+  simulationsApi,
+  skillsApi,
+} from '@/lib/api';
 import { ResourceItem } from '@/types/resources';
 
 const MIGRATED_FLAG = 'career-path-migrated';
@@ -25,6 +33,7 @@ interface CareerStore {
   comparison: ComparisonResult | null;
   isComparisonLoading: boolean;
   skills: Skill[];
+  certificationProgress: CertificationProgress[];
 
   hydrate: () => Promise<void>;
 
@@ -53,6 +62,9 @@ interface CareerStore {
   addSkill: (skill: Omit<Skill, 'id'>) => Promise<void>;
   updateSkill: (id: string, patch: Partial<Omit<Skill, 'id'>>) => Promise<void>;
   removeSkill: (id: string) => Promise<void>;
+
+  setCertificationStatus: (id: string, status: CertificationStatus) => Promise<CertificationProgress>;
+  resetCertificationProgress: (id: string) => Promise<void>;
 }
 
 /**
@@ -122,6 +134,7 @@ export const useCareerStore = create<CareerStore>()((set, get) => ({
   comparison: null,
   isComparisonLoading: false,
   skills: [],
+  certificationProgress: [],
 
   hydrate: async () => {
     try {
@@ -138,13 +151,22 @@ export const useCareerStore = create<CareerStore>()((set, get) => ({
         }
       }
 
-      const [savedResources, scenarios, skills] = await Promise.all([
+      const [savedResources, scenarios, skills, certificationProgress] = await Promise.all([
         resourcesApi.listSaved().catch(() => []),
         simulationsApi.list().catch(() => []),
         skillsApi.list().catch(() => []),
+        certificationsApi.listProgress().catch(() => []),
       ]);
 
-      set({ events, objectives, savedResources, scenarios, skills, isHydrated: true });
+      set({
+        events,
+        objectives,
+        savedResources,
+        scenarios,
+        skills,
+        certificationProgress,
+        isHydrated: true,
+      });
     } catch (err) {
       console.error('Hydratation depuis le serveur échouée (backend hors ligne ?) :', err);
       set({ isHydrated: true });
@@ -289,5 +311,25 @@ export const useCareerStore = create<CareerStore>()((set, get) => ({
   removeSkill: async (id) => {
     await skillsApi.delete(id);
     set((state) => ({ skills: state.skills.filter((s) => s.id !== id) }));
+  },
+
+  setCertificationStatus: async (id, status) => {
+    const updated = await certificationsApi.updateProgress(id, { status });
+    set((state) => {
+      const exists = state.certificationProgress.some((p) => p.certificationId === id);
+      return {
+        certificationProgress: exists
+          ? state.certificationProgress.map((p) => (p.certificationId === id ? updated : p))
+          : [updated, ...state.certificationProgress],
+      };
+    });
+    return updated;
+  },
+
+  resetCertificationProgress: async (id) => {
+    await certificationsApi.resetProgress(id);
+    set((state) => ({
+      certificationProgress: state.certificationProgress.filter((p) => p.certificationId !== id),
+    }));
   },
 }));
