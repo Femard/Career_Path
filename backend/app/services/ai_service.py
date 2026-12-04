@@ -479,7 +479,8 @@ Règles :
 - "rationale" : 1 phrase concise en français justifiant le score
 - Réponds UNIQUEMENT en JSON"""
 
-    data = await _call_ai_json(prompt, task="cert_demand", max_tokens=2048)
+    # ~70 tokens par entrée (id + score + 1 phrase) : marge pour le catalogue complet
+    data = await _call_ai_json(prompt, task="cert_demand", max_tokens=max(2048, 100 * len(valid_ids)))
     result: Dict[str, dict] = {}
     for item in data.get("estimates", []):
         if not isinstance(item, dict):

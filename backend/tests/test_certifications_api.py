@@ -27,10 +27,10 @@ def test_list_certifications_handles_ai_failure_without_500(client):
 
 
 def test_list_certifications_filters(client):
-    badges = client.get("/api/certifications/?type=badge")
-    assert badges.status_code == 200
-    assert len(badges.json()) > 0
-    assert all(item["type"] == "badge" for item in badges.json())
+    formations = client.get("/api/certifications/?type=formation")
+    assert formations.status_code == 200
+    assert len(formations.json()) > 0
+    assert all(item["type"] == "formation" for item in formations.json())
 
     cpf = client.get("/api/certifications/?cpf=true")
     assert cpf.status_code == 200
@@ -71,6 +71,36 @@ def test_list_certifications_with_mocked_ai(client, fake_ai):
     demand = next(c for c in target["impact"]["components"] if c["key"] == "demand")
     assert demand["estimated"] is True
     assert demand["value"] == 80
+
+
+def test_ai_demand_is_estimated_once_for_whole_catalog(client, fake_ai):
+    calls = fake_ai(
+        json.dumps(
+            {
+                "estimates": [
+                    {"id": "aws-ai-practitioner", "score": 80, "rationale": "Demande en hausse"},
+                    {"id": "gcp-pmle", "score": 65, "rationale": "Stable"},
+                ]
+            }
+        )
+    )
+
+    def demand_of(item):
+        return next(c for c in item["impact"]["components"] if c["key"] == "demand")["value"]
+
+    def find(items, cert_id):
+        return next(i for i in items if i["id"] == cert_id)
+
+    full = client.get("/api/certifications/").json()
+    filtered = client.get("/api/certifications/?publisher=AWS").json()
+    detail = client.get("/api/certifications/aws-ai-practitioner").json()
+
+    # Un seul appel IA (catalogue complet, mis en cache) et le même score partout
+    assert len(calls) == 1
+    assert "gcp-pmle" in calls[0]["prompt"] and "aws-ai-practitioner" in calls[0]["prompt"]
+    assert demand_of(find(full, "aws-ai-practitioner")) == 80
+    assert demand_of(find(filtered, "aws-ai-practitioner")) == 80
+    assert demand_of(detail) == 80
 
 
 def test_get_certification_with_mocked_adzuna_skips_ai(client, monkeypatch):

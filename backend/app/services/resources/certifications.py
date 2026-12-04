@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import math
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
@@ -188,6 +189,19 @@ def salary_component(
     )
 
 
+def _contains_term(haystack: str, term: str) -> bool:
+    # Mot (ou groupe de mots) entier : « r » ne matche pas « pytorch », « c++ » reste échappé
+    return re.search(rf"(?<!\w){re.escape(term)}(?!\w)", haystack) is not None
+
+
+def terms_match(a: str, b: str) -> bool:
+    """Vrai si l'un des deux libellés contient l'autre en mots entiers (insensible à la casse)."""
+    a, b = a.strip().lower(), b.strip().lower()
+    if not a or not b:
+        return False
+    return _contains_term(a, b) or _contains_term(b, a)
+
+
 def fit_component(
     cert: Certification,
     skills: List,
@@ -212,14 +226,8 @@ def fit_component(
             checked_at=now_iso,
         )
 
-    closed = [
-        s for s in gaps
-        if any(s.name.lower() in cs.lower() or cs.lower() in s.name.lower() for cs in cert.skills)
-    ]
-    matched = [
-        o for o in objectives
-        if any(r.lower() in o.title.lower() or o.title.lower() in r.lower() for r in cert.roles)
-    ]
+    closed = [s for s in gaps if any(terms_match(s.name, cs) for cs in cert.skills)]
+    matched = [o for o in objectives if any(terms_match(o.title, r) for r in cert.roles)]
 
     value = _clamp(70 * min(1, len(closed) / 2) + (30 if matched else 0))
     gaps_txt = ", ".join(s.name for s in closed) if closed else "aucun écart comblé"
@@ -404,8 +412,12 @@ async def score_certifications(
                 if stat and stat.get("avg"):
                     role_avg_by_country[code] = int(stat["avg"])
         else:
+            # Toujours estimer le catalogue complet (un seul appel IA, mis en cache 24 h) puis
+            # filtrer : l'IA note les certifs les unes par rapport aux autres, donc un lot
+            # partiel donnerait un score différent selon les filtres ou la vue détail.
             try:
-                ai_estimates = await _ai_demand_estimates(tuple(c.id for c in certs), role)
+                all_ids = tuple(c.id for c in load_catalog())
+                ai_estimates = await _ai_demand_estimates(all_ids, role)
             except Exception as exc:
                 logger.warning(f"Estimation IA certifications indisponible : {exc}")
                 ai_estimates = {}

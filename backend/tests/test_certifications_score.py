@@ -16,7 +16,40 @@ from app.services.resources.certifications import (
     fit_component,
     load_catalog,
     salary_component,
+    terms_match,
 )
+
+
+@pytest.mark.parametrize(
+    "a, b, expected",
+    [
+        ("Python", "python", True),
+        ("MLOps", "mlops", True),
+        ("Kubernetes", "kubernetes (cka)", True),
+        ("machine learning engineer", "ml engineer", False),
+        ("Ingénieur IA", "ingénieur ia", True),
+        ("Lead Ingénieur IA senior", "ingénieur ia", True),
+        ("R", "pytorch", False),
+        ("Go", "google cloud", False),
+        ("C", "ci/cd", False),
+        ("C++", "c++", True),
+        ("", "python", False),
+    ],
+)
+def test_terms_match_uses_whole_words(a, b, expected):
+    assert terms_match(a, b) is expected
+
+
+def test_fit_component_short_skill_names_do_not_match_by_substring():
+    cert = _sample_cert(skills=["pytorch", "google cloud", "ci/cd"], roles=["ml engineer"])
+    skills = [
+        SimpleNamespace(name="R", level=1, target_level=3),
+        SimpleNamespace(name="Go", level=1, target_level=3),
+        SimpleNamespace(name="C", level=1, target_level=3),
+    ]
+    comp = fit_component(cert, skills=skills, objectives=[], now_iso="2026-12-04T10:00:00+00:00")
+    assert comp.value == 0
+    assert "aucun écart comblé" in comp.explanation
 
 
 def _sample_cert(**overrides) -> Certification:
