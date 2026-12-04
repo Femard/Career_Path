@@ -1,8 +1,10 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
 import logging
 import os
+import secrets
 
 load_dotenv()
 
@@ -29,6 +31,32 @@ app = FastAPI(
     version="1.0.0",
 )
 
+# Accès protégé par clé (utilisateur unique) — lu à chaque requête
+_DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
+
+
+def _get_access_key() -> str:
+    return os.getenv("APP_ACCESS_KEY", "").strip()
+
+
+@app.middleware("http")
+async def require_access_key(request: Request, call_next):
+    access_key = _get_access_key()
+    if not access_key or request.method == "OPTIONS":
+        return await call_next(request)
+    path = request.url.path
+    if path.startswith(_DOCS_PATHS):
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
+    if path == "/api" or path.startswith("/api/"):
+        provided = request.headers.get("X-API-Key", "")
+        if not secrets.compare_digest(provided.encode(), access_key.encode()):
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Clé d'accès invalide ou manquante"},
+            )
+    return await call_next(request)
+
+
 # CORS
 app.add_middleware(
     CORSMiddleware,
@@ -54,6 +82,8 @@ async def startup():
     info = get_ai_info()
     logger = logging.getLogger("career_path")
     logger.info(f"🚀 Fournisseur IA : {info['provider'].upper()} — modèle : {info['model']}")
+    if not _get_access_key():
+        logger.warning("⚠️  APP_ACCESS_KEY non définie : l'API est accessible sans authentification (dev local uniquement)")
 
 
 @app.get("/")

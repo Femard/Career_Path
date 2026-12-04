@@ -39,6 +39,7 @@ def no_network(monkeypatch):
     monkeypatch.delenv("ADZUNA_APP_KEY", raising=False)
     monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("APP_ACCESS_KEY", raising=False)
 
     adzuna.get_salary_stats.cache_clear()
     adzuna.search_jobs.cache_clear()

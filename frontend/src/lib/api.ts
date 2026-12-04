@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { authHeaders, handleUnauthorized } from '@/lib/auth';
 import { CareerEvent, CareerPath, MarketInsight, Objective, Skill } from '@/types/career';
 import { AggregatedResources, ResourceItem, SavedResource, SourceStatus } from '@/types/resources';
 import { ComparisonResult, Scenario, ScenarioCreate } from '@/types/simulation';
@@ -12,6 +13,21 @@ const api = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000',
   timeout: 60000,
 });
+
+// Clé d'accès (utilisateur unique) envoyée sur chaque requête ; 401 → on efface et on redemande
+api.interceptors.request.use((config) => {
+  const headers = authHeaders();
+  Object.entries(headers).forEach(([k, v]) => config.headers.set(k, v));
+  return config;
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error?.response?.status === 401) handleUnauthorized();
+    return Promise.reject(error);
+  },
+);
 
 // Les appels IA longs (génération de chemin / simulation) — aligné sur le
 // proxy_read_timeout nginx de 180s

@@ -78,6 +78,7 @@ ADZUNA_APP_KEY=
 
 DATABASE_URL=sqlite:///./career_path.db
 CORS_ORIGINS=http://localhost:3000
+APP_ACCESS_KEY=                       # clé d'accès (voir Sécurité)
 ```
 
 ### Obtenir les clés API (gratuites)
@@ -88,9 +89,26 @@ CORS_ORIGINS=http://localhost:3000
 | `ADZUNA_APP_ID` + `ADZUNA_APP_KEY` | [developer.adzuna.com](https://developer.adzuna.com/) → inscription gratuite | Offres d'emploi + salaires réels pour ~20 pays (FR, DE, GB, US, CA...) ; hors couverture → estimation IA étiquetée |
 | arXiv | — | Aucune clé nécessaire |
 
+## Sécurité
+
+L'application est conçue pour un **utilisateur unique** :
+
+- **Clé d'accès (`APP_ACCESS_KEY`)** : en production, définissez `APP_ACCESS_KEY` dans `backend/.env` :
+  ```bash
+  python -c "import secrets; print(secrets.token_urlsafe(32))"
+  ```
+- Quand `APP_ACCESS_KEY` est définie :
+  - toutes les routes `/api/*` exigent l'en-tête `X-API-Key` avec cette valeur (comparaison à temps constant via `secrets.compare_digest`, sinon `401`) ;
+  - `/health` reste public ;
+  - `/docs`, `/redoc` et `/openapi.json` sont désactivés (`404`) ;
+  - au premier accès, le frontend affiche un écran de saisie de la clé et la conserve dans le `localStorage` (le bouton discret **Se déconnecter** permet de l'effacer).
+- **Dev local uniquement** : si `APP_ACCESS_KEY` est vide ou absente, aucun contrôle d'accès n'est appliqué et un avertissement est loggé au démarrage.
+- **CORS** : `CORS_ORIGINS` doit lister l'origine exacte du frontend (jamais `*` en production).
+- **HTTPS** : en production publique, servez l'application derrière HTTPS, sinon la clé `X-API-Key` circule en clair sur le réseau.
+
 ## API
 
-Groupes d'endpoints : `/api/events`, `/api/objectives`, `/api/skills` (+ `/gap-analysis`), `/api/resources` (`/search`, `/status`, `/saved`), `/api/simulations` (+ `/{id}/generate`, `/compare`), `/api/paths/generate`, `/api/market/insights`. Détails sur `/docs`.
+Groupes d'endpoints : `/api/events`, `/api/objectives`, `/api/skills` (+ `/gap-analysis`), `/api/resources` (`/search`, `/status`, `/saved`), `/api/simulations` (+ `/{id}/generate`, `/compare`), `/api/paths/generate`, `/api/market/insights`. Détails sur `/docs` (désactivé si `APP_ACCESS_KEY` est définie).
 
 ## Stack
 
