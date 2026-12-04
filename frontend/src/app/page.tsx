@@ -42,11 +42,19 @@ const TABS: { id: Tab; label: string; emoji: string }[] = [
   { id: 'market', label: 'Marché', emoji: '📊' },
 ];
 
+type AiProvider = 'claude' | 'gemini' | 'ollama';
+
 interface AiInfo {
-  provider: 'claude' | 'ollama';
+  provider: AiProvider;
   model: string;
   base_url?: string;
 }
+
+const PROVIDER_BADGE: Record<AiProvider, { label: string; className: string }> = {
+  claude: { label: 'Claude', className: 'bg-blue-500/10 text-blue-400 border border-blue-500/20' },
+  gemini: { label: 'Gemini', className: 'bg-violet-500/10 text-violet-400 border border-violet-500/20' },
+  ollama: { label: 'Ollama', className: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' },
+};
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
@@ -195,14 +203,10 @@ export default function Home() {
         <div className="px-5 py-3 border-t border-slate-800/40 flex items-center justify-center gap-2">
           {aiInfo ? (
             <span
-              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-mono ${
-                aiInfo.provider === 'ollama'
-                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                  : 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
-              }`}
+              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-mono ${PROVIDER_BADGE[aiInfo.provider].className}`}
             >
               <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80" />
-              {aiInfo.provider === 'ollama' ? `Ollama · ${aiInfo.model}` : `Claude · ${aiInfo.model}`}
+              {`${PROVIDER_BADGE[aiInfo.provider].label} · ${aiInfo.model}`}
             </span>
           ) : (
             <span className="text-xs text-slate-700">Mode démo</span>
